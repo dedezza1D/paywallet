@@ -29,7 +29,7 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -120,7 +120,7 @@ public class SecurityConfig {
         };
     }
 
-    private static Authentication authenticated(Supplier<Authentication> supplier) {
+    private static Authentication authenticated(Supplier<? extends Authentication> supplier) {
         var auth = supplier.get();
         return auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken ? null : auth;
     }

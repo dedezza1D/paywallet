@@ -10,8 +10,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import br.com.paywallet.pix.PixDtos.IncomingPix;
 import br.com.paywallet.pix.PixDtos.PixPaymentResponse;
@@ -48,7 +48,7 @@ public class PixWebhookController {
         IncomingPix incoming;
         try {
             incoming = objectMapper.readValue(body, IncomingPix.class);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return ResponseEntity.badRequest()
                     .body(ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Malformed payload"));
         }
