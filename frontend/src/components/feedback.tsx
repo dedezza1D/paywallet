@@ -59,6 +59,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const cancel = () => {
+    if (busy) return
     pending?.reject(new PinCancelled())
     setPending(null)
   }

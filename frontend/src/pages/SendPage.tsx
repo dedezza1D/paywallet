@@ -1,7 +1,7 @@
 import { CheckCircle2, Info } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { newIdempotencyKey } from '../api/client'
+import { useIdempotencyKey } from '../api/idempotency'
 import { useLimits, useTransfer } from '../api/queries'
 import type { TransferResponse, Visibility } from '../api/types'
 import { actionError, usePin } from '../components/feedback'
@@ -11,6 +11,7 @@ import { dateTime, money, parseAmount } from '../lib/format'
 export default function SendPage() {
   const [params] = useSearchParams()
   const transfer = useTransfer()
+  const idempotency = useIdempotencyKey('transfer')
   const limits = useLimits()
   const withPin = usePin()
   const [payee, setPayee] = useState(params.get('to') ?? '')
@@ -26,14 +27,15 @@ export default function SendPage() {
     event.preventDefault()
     if (!value || !payeeId) return
     setError(undefined)
-    // One key per confirmed transfer: retrying after a network error cannot send the money twice.
-    const idempotencyKey = newIdempotencyKey()
+    const intent = { value, payee: payeeId, message: message.trim() || undefined, visibility }
+    const idempotencyKey = idempotency.keyFor(intent)
     try {
       const result = await withPin({
         title: 'Confirm transfer',
         summary: <p className="text-sm text-muted">Send <strong className="text-ink">{money(value)}</strong> to user #{payeeId}.</p>,
-        run: (pin) => transfer.mutateAsync({ pin, idempotencyKey, value, payee: payeeId, message: message.trim() || undefined, visibility }),
+        run: (pin) => transfer.mutateAsync({ pin, idempotencyKey, ...intent }),
       })
+      idempotency.settle()
       setReceipt(result)
     } catch (e) {
       setError(actionError(e))

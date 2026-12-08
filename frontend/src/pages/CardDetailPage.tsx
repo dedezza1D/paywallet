@@ -1,7 +1,8 @@
 import { ArrowLeft, Lock, ShieldAlert, Unlock, XCircle } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { errorMessage, newIdempotencyKey } from '../api/client'
+import { errorMessage } from '../api/client'
+import { useIdempotencyKey } from '../api/idempotency'
 import {
   useCard, useCardAction, useCardStatements, useCardTransactions, useDisputes, useFinanceStatement, useInstallmentOptions,
   useOpenDispute, usePayStatement,
@@ -175,6 +176,7 @@ function Statements({ cardId }: { cardId: string }) {
 
 function StatementCard({ cardId, statement }: { cardId: string; statement: CardStatement }) {
   const pay = usePayStatement(cardId)
+  const idempotency = useIdempotencyKey(`statement-payment:${statement.id}`)
   const finance = useFinanceStatement(cardId)
   const withPin = usePin()
   const toast = useToast()
@@ -186,13 +188,14 @@ function StatementCard({ cardId, statement }: { cardId: string; statement: CardS
 
   const payNow = async (value?: number) => {
     setError(undefined)
-    const idempotencyKey = newIdempotencyKey()
+    const idempotencyKey = idempotency.keyFor({ statementId: statement.id, value })
     try {
       await withPin({
         title: 'Pay card bill',
         summary: <p className="text-sm text-muted">Pay <strong className="text-ink">{money(value ?? statement.remaining)}</strong> from your balance.</p>,
         run: (pin) => pay.mutateAsync({ pin, idempotencyKey, statementId: statement.id, value }),
       })
+      idempotency.settle()
       toast('Bill payment received')
       setAmount('')
     } catch (e) {
