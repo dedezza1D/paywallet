@@ -125,6 +125,7 @@ app:
     lookups-per-minute: 30
     max-keys-individual: 5
     max-keys-merchant: 20
+    unresolved-after: 15m
   credit:
     bureau: ${CREDIT_BUREAU:simulated}
     collection-enabled: ${LOAN_COLLECTION_ENABLED:true}

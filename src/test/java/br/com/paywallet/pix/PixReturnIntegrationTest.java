@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -18,7 +19,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -28,6 +31,7 @@ import com.jayway.jsonpath.JsonPath;
 
 import br.com.paywallet.IntegrationTest;
 import br.com.paywallet.exception.ExternalServiceException;
+import br.com.paywallet.pix.PixGateway.Settlement;
 import br.com.paywallet.user.UserDtos.UserResponse;
 import br.com.paywallet.user.UserType;
 
@@ -84,6 +88,30 @@ class PixReturnIntegrationTest extends IntegrationTest {
         assertThat(balanceOf(receiver)).isEqualByComparingTo("50.00");
         mvc.perform(get("/pix/payments/{id}/returns", refused).with(as(receiver)))
                 .andExpect(jsonPath("$[0].failureReason").value("Original account closed"));
+    }
+
+    @Test
+    void aReturnRefusedAsDuplicateIsNotGivenBackUntilTheNetworkConfirmsIt() throws Exception {
+        var receiver = newUser(UserType.COMMON, "Lagging Return Receiver");
+        registerKey(receiver, receiver.email());
+        String e2e = receiveExternal(receiver, "80.00");
+        Set<String> sent = ConcurrentHashMap.newKeySet();
+        when(pixGateway.submitReturn(argThat(o -> o != null && e2e.equals(o.originalEndToEndId()))))
+                .thenAnswer(call -> {
+                    if (sent.add(call.<PixGateway.ReturnOrder>getArgument(0).returnId())) {
+                        throw new ExternalServiceException("Read timed out", null);
+                    }
+                    return PixGateway.SubmitResult.duplicate("Duplicate return id");
+                });
+        Set<String> asked = ConcurrentHashMap.newKeySet();
+        when(pixGateway.settlementOf(argThat(id -> id != null && sent.contains(id)))).thenAnswer(call ->
+                asked.add(call.getArgument(0)) ? Settlement.notFound() : Settlement.settled());
+
+        returnPix(receiver, e2e, "{\"value\":50.00}", newKey()).andExpect(status().isAccepted());
+
+        awaitReturnStatus(receiver, e2e, "COMPLETED");
+        assertThat(asked).hasSize(1);
+        assertThat(balanceOf(receiver)).isEqualByComparingTo("30.00");
     }
 
     @Test

@@ -14,6 +14,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param lookupsPerMinute     key owner lookups allowed per user per minute (anti-enumeration)
  * @param maxKeysIndividual    key limit for individuals (BCB rule)
  * @param maxKeysMerchant      key limit for merchants (BCB rule)
+ * @param unresolvedAfter      age after which a payment or return still pending is reported for a manual check
  */
 @ConfigurationProperties(prefix = "app.pix")
 public record PixProperties(
@@ -25,5 +26,6 @@ public record PixProperties(
         Duration webhookTolerance,
         int lookupsPerMinute,
         int maxKeysIndividual,
-        int maxKeysMerchant) {
+        int maxKeysMerchant,
+        Duration unresolvedAfter) {
 }

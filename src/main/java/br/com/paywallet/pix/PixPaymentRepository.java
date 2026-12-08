@@ -1,5 +1,6 @@
 package br.com.paywallet.pix;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -31,4 +32,6 @@ interface PixPaymentRepository extends JpaRepository<PixPayment, UUID> {
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "-2"))
     @Query("select p from PixPayment p where p.status = 'PENDING' order by p.createdAt")
     List<PixPayment> lockPending(Pageable pageable);
+
+    long countByStatusAndCreatedAtBefore(PixPayment.Status status, Instant cutoff);
 }

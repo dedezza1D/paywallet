@@ -1,6 +1,8 @@
 package br.com.paywallet.pix;
 
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +20,8 @@ class SimulatedPixGateway implements PixGateway {
 
     private static final Logger log = LoggerFactory.getLogger(SimulatedPixGateway.class);
 
+    private final Map<String, Settlement> settlements = new ConcurrentHashMap<>();
+
     SimulatedPixGateway() {
         log.warn("Using the simulated Pix gateway: no money leaves this system");
     }
@@ -32,15 +36,26 @@ class SimulatedPixGateway implements PixGateway {
 
     @Override
     public SubmitResult submit(PixOrder order) {
-        return order.key().startsWith("reject")
+        return submitOnce(order.endToEndId(), order.key().startsWith("reject")
                 ? SubmitResult.rejected("Receiving account closed")
-                : SubmitResult.ok();
+                : SubmitResult.ok());
     }
 
     @Override
     public SubmitResult submitReturn(ReturnOrder order) {
-        return order.amountCents() % 100 == 99
+        return submitOnce(order.returnId(), order.amountCents() % 100 == 99
                 ? SubmitResult.rejected("Original account closed")
-                : SubmitResult.ok();
+                : SubmitResult.ok());
+    }
+
+    @Override
+    public Settlement settlementOf(String id) {
+        return settlements.getOrDefault(id, Settlement.notFound());
+    }
+
+    private SubmitResult submitOnce(String id, SubmitResult result) {
+        var previous = settlements.putIfAbsent(id,
+                result.accepted() ? Settlement.settled() : Settlement.rejected(result.rejectionReason()));
+        return previous == null ? result : SubmitResult.duplicate("Duplicate id " + id);
     }
 }
