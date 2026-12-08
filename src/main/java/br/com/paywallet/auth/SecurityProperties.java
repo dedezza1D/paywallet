@@ -28,10 +28,12 @@ public record SecurityProperties(
         int ipRateLimit) {
 
     /**
-     * @param privateKey RSA PKCS#8 PEM. Empty = ephemeral key generated at startup
-     *                   (tokens die on every restart; unacceptable in production)
+     * @param privateKey         RSA PKCS#8 PEM. Empty = ephemeral key generated at startup
+     *                           (tokens die on every restart; unacceptable in production)
+     * @param acceptedPublicKeys RSA public key PEMs also accepted and published in the JWKS, for key rotation
      */
-    public record Jwt(String issuer, String audience, Duration accessTokenTtl, String privateKey) {
+    public record Jwt(String issuer, String audience, Duration accessTokenTtl, String privateKey,
+                      String acceptedPublicKeys) {
     }
 
     /**

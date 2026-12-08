@@ -76,6 +76,8 @@ app:
       access-token-ttl: 15m
       # RSA PKCS#8 PEM. Empty = ephemeral key, development only.
       private-key: ${JWT_PRIVATE_KEY:}
+      # RSA public key PEMs, concatenated, also accepted while rotating the key above.
+      accepted-public-keys: ${JWT_ACCEPTED_PUBLIC_KEYS:}
     refresh-token-ttl: 30d
     login-max-attempts: 5
     login-lock-duration: 15m
