@@ -188,6 +188,34 @@ class WalletIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.remainingToday").value(1000.00));
     }
 
+    /** 20 concurrent transfers of 400 against the daily limit of 5000: exactly 12 succeed, the 13th would pass it. */
+    @Test
+    void concurrentTransfersNeverExceedTheDailyLimit() throws Exception {
+        var payer = newUserWithBalance("Limit Racer", "10000.00");
+        var payee = newUser(UserType.COMMON, "Limit Target");
+        var request = new TransferRequest(new BigDecimal("400.00"), payee.id(), null, null);
+
+        Callable<String> task = () -> {
+            try {
+                walletService.transfer(payer.id(), request, newKey());
+                return "ok";
+            } catch (BusinessException e) {
+                return e.getMessage();
+            }
+        };
+        var outcomes = runConcurrently(20, task);
+
+        assertThat(outcomes.stream().filter("ok"::equals)).hasSize(12);
+        assertThat(outcomes.stream().filter(o -> !"ok".equals(o))).containsOnly("Daily transfer limit exceeded");
+        assertThat(balanceOf(payer)).isEqualByComparingTo("5200.00");
+        assertThat(balanceOf(payee)).isEqualByComparingTo("4800.00");
+        assertThat(ledger.reconcile().consistent()).isTrue();
+
+        mvc.perform(get("/users/{id}/limits", payer.id()).with(as(payer)))
+                .andExpect(jsonPath("$.usedToday").value(4800.00))
+                .andExpect(jsonPath("$.remainingToday").value(200.00));
+    }
+
     @Test
     void deniedAuthorizationReturns403AndReleasesLimit() throws Exception {
         var user = newUserWithBalance("Denied", "50.00");
