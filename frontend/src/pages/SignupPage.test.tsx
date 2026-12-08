@@ -19,7 +19,7 @@ beforeEach(() => {
   signups = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/users')) signups.push(JSON.parse(String(init?.body)))
-    return new Response(JSON.stringify({ id: 1 }), { status: 201, headers: { 'Content-Type': 'application/json' } })
+    return new Response(null, { status: 202 })
   }))
 })
 

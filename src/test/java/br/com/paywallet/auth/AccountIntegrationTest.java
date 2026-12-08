@@ -34,9 +34,7 @@ class AccountIntegrationTest extends IntegrationTest {
     @Test
     void newAccountsMustConfirmTheirEmailBeforeLoggingIn() throws Exception {
         String email = "signup-" + UUID.randomUUID() + "@mail.com";
-        signUp(email, PASSWORD)
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.emailVerified").value(false));
+        signUp(email, PASSWORD).andExpect(status().isAccepted());
         String code = lastCode(email, "Confirm your PayWallet email");
 
         login(email, PASSWORD)
@@ -51,7 +49,7 @@ class AccountIntegrationTest extends IntegrationTest {
     @Test
     void aCodeStopsWorkingAfterTooManyWrongGuesses() throws Exception {
         String email = "guesser-" + UUID.randomUUID() + "@mail.com";
-        signUp(email, PASSWORD).andExpect(status().isCreated());
+        signUp(email, PASSWORD).andExpect(status().isAccepted());
         String code = lastCode(email, "Confirm your PayWallet email");
 
         for (int i = 0; i < 5; i++) {
@@ -65,7 +63,7 @@ class AccountIntegrationTest extends IntegrationTest {
     @Test
     void codesAreNotResentDuringTheCooldownAndUnknownEmailsLookTheSame() throws Exception {
         String email = "resend-" + UUID.randomUUID() + "@mail.com";
-        signUp(email, PASSWORD).andExpect(status().isCreated());
+        signUp(email, PASSWORD).andExpect(status().isAccepted());
 
         send("/auth/email/verification-code", "{\"email\":\"%s\"}".formatted(email)).andExpect(status().isAccepted());
         send("/auth/email/verification-code", "{\"email\":\"nobody-%s@mail.com\"}".formatted(UUID.randomUUID()))
@@ -74,6 +72,22 @@ class AccountIntegrationTest extends IntegrationTest {
                 .andExpect(status().isAccepted());
 
         verify(emailSender, times(1)).send(eq(email), anyString(), anyString());
+    }
+
+    @Test
+    void aTakenEmailOrDocumentGetsTheSameAnswerAndTheOwnerIsWarned() throws Exception {
+        var emailOwner = newUser(UserType.COMMON, "Email Owner");
+        var documentOwner = newUser(UserType.COMMON, "Document Owner");
+        String newcomer = "newcomer-" + UUID.randomUUID() + "@mail.com";
+
+        signUp(randomCpf(), emailOwner.email(), PASSWORD).andExpect(status().isAccepted());
+        signUp(documentOwner.document(), newcomer, PASSWORD).andExpect(status().isAccepted());
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = ?", Long.class, newcomer)).isZero();
+        verify(emailSender).send(eq(emailOwner.email()), eq("Sign-up attempt with your PayWallet email"), anyString());
+        verify(emailSender).send(eq(documentOwner.email()), eq("Sign-up attempt with your PayWallet document"),
+                anyString());
+        verify(emailSender, never()).send(eq(newcomer), anyString(), anyString());
     }
 
     @Test
@@ -128,7 +142,10 @@ class AccountIntegrationTest extends IntegrationTest {
     }
 
     private ResultActions signUp(String email, String password) throws Exception {
-        String document = randomCpf();
+        return signUp(randomCpf(), email, password);
+    }
+
+    private ResultActions signUp(String document, String email, String password) throws Exception {
         return send("/users", """
                 {"fullName": "New Customer", "document": "%s", "email": "%s", "password": "%s", "type": "COMMON",
                  "acceptedTerms": true}
