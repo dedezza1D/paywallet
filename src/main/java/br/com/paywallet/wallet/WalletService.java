@@ -139,6 +139,10 @@ public class WalletService {
                 var posted = ledger.post(new PostCommand(LedgerTransactionType.P2P_TRANSFER, key,
                         "P2P %d -> %d".formatted(payer.getId(), payee.getId()),
                         List.of(Leg.debit(payerWallet.getId(), amount), Leg.credit(payeeWallet.getId(), amount))));
+                // post waited for the payee's wallet, so a closure that was in progress has committed by now.
+                if (users.isClosed(payee.getId())) {
+                    throw new BusinessException("The recipient's account is closed");
+                }
                 outbox.append(Topics.TRANSFERS_COMPLETED, payer.getId().toString(), TransferCompletedEvent.TYPE,
                         new TransferCompletedEvent(posted.getId(), payer.getId(), payer.getFullName(),
                                 payee.getId(), payee.getFullName(), payee.getEmail(), amount, req.message(),
@@ -181,10 +185,14 @@ public class WalletService {
     public DepositResponse deposit(Long userId, BigDecimal value, String idempotencyKey) {
         long amount = Money.toCents(value);
         String key = "cashin:%d:%s".formatted(userId, idempotencyKey);
-        var wallet = ledger.walletOf(users.get(userId).getId());
+        var user = users.get(userId);
+        var wallet = ledger.walletOf(user.getId());
 
         LedgerTransaction tx = ledger.findByIdempotencyKey(key).orElse(null);
         if (tx == null) {
+            if (user.isClosed()) {
+                throw new BusinessException("The account is closed");
+            }
             try {
                 tx = ledger.post(new PostCommand(LedgerTransactionType.CASH_IN, key, "Deposit",
                         List.of(Leg.debit(AccountType.CASH_IN_ACCOUNT_ID, amount), Leg.credit(wallet.getId(), amount))));

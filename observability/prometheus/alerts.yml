@@ -60,3 +60,10 @@ groups:
         labels: {severity: info}
         annotations:
           summary: "{{ $labels.queue }} has items waiting for an analyst for more than a day"
+
+      - alert: ClosedAccountsWithBalance
+        expr: paywallet_accounts_closed_with_balance > 0
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: Closed accounts received money after closing; pay it out to the customers

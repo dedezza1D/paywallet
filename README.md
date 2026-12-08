@@ -69,7 +69,8 @@ experience end to end.
   (`AUTH_IP_RATE_LIMIT`), against password spraying and guessing across accounts.
 - **Terms and account closure**: sign-up requires `acceptedTerms` and records the accepted version
   (`TERMS_VERSION`). `POST /auth/account/closure` closes the account with the password (and a 2FA code when it is
-  on) once there is no balance, active loan, card debt, pending payment or open charge left. Records are kept;
+  on) once there is no balance, active loan, card debt, pending payment or Pix return, open charge, card dispute or
+  Pix fraud claim left. Records are kept;
   Pix keys are released, cards cancelled and sessions revoked, and access tokens already issued are refused until
   they expire.
 - **CORS** stays off unless `CORS_ALLOWED_ORIGINS` lists the browser origins allowed to call the API directly. The
@@ -422,6 +423,8 @@ the alert queue in `/admin/fraud`: dismissing an alert, or confirming fraud, whi
   - `paywallet_fraud_assessments_total` by channel and decision, and `paywallet_fraud_rules_total` by rule;
   - `paywallet_queue_pending` and `paywallet_queue_oldest_age_seconds` for the outbox, pending Pix, returns, bills
     and marketplace orders, card purchases awaiting clearing, open fraud alerts and Pix fraud claims;
+  - `paywallet_accounts_closed_with_balance`, closed accounts that received a refund or chargeback after closing
+    and must be paid out;
   - `paywallet_outbox_published_total`, `paywallet_outbox_failures_total` and `paywallet_kafka_dead_letters_total`;
   - `paywallet_partner_requests_seconds` for every call to the PSP, banking partner, credit bureau, CDI source,
     marketplace provider and card processor, tagged by partner, operation and error.
@@ -434,7 +437,7 @@ the alert queue in `/admin/fraud`: dismissing an alert, or confirming fraud, whi
   metrics reveal business volumes; keep it private outside local development.
 - **Local stack** (Docker Compose): Prometheus scrapes the application and evaluates the alert rules in
   `observability/prometheus/alerts.yml` (application down, 5xx rate, outbox backlog, payments stuck at a partner,
-  dead letters, failing partners, unusual decline rate, analysts' queues). Tempo stores traces and Grafana comes
+  dead letters, failing partners, unusual decline rate, analysts' queues, money in closed accounts). Tempo stores traces and Grafana comes
   provisioned with both data sources and the *PayWallet overview* dashboard, where metric exemplars link to traces.
 
 ## Security
