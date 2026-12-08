@@ -9,6 +9,8 @@ import java.time.LocalDate;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +43,7 @@ import br.com.paywallet.external.NotificationClient;
 import br.com.paywallet.hotdata.IdempotencyGuard;
 import br.com.paywallet.marketplace.MarketplaceProvider;
 import br.com.paywallet.pix.PixGateway;
+import br.com.paywallet.user.Documents;
 import br.com.paywallet.user.UserDtos.CreateUserRequest;
 import br.com.paywallet.user.UserDtos.UserResponse;
 import br.com.paywallet.user.UserService;
@@ -155,10 +158,7 @@ public abstract class IntegrationTest {
      * marked as verified, as if the customer had entered the code, and the transaction PIN is {@link #TEST_PIN}.
      */
     protected UserResponse newUser(UserType type, String name) {
-        var rnd = ThreadLocalRandom.current();
-        String document = type == UserType.COMMON
-                ? "%011d".formatted(rnd.nextLong(1_000_000_000L, 99_999_999_999L))
-                : "%014d".formatted(rnd.nextLong(10_000_000_000_000L, 99_999_999_999_999L));
+        String document = type == UserType.COMMON ? randomCpf() : randomCnpj();
         var user = userService.create(new CreateUserRequest(name, document,
                 name.toLowerCase().replace(' ', '.') + "." + UUID.randomUUID() + "@mail.com", PASSWORD, type));
         jdbc.update("UPDATE users SET email_verified_at = now(), transaction_pin_hash = ? WHERE id = ?", TEST_PIN_HASH,
@@ -196,5 +196,26 @@ public abstract class IntegrationTest {
 
     protected static String newKey() {
         return UUID.randomUUID().toString();
+    }
+
+    protected static String randomCpf() {
+        return randomDocument(9, Documents::isValidCpf);
+    }
+
+    protected static String randomCnpj() {
+        return randomDocument(12, Documents::isValidCnpj);
+    }
+
+    private static String randomDocument(int baseDigits, Predicate<String> valid) {
+        var rnd = ThreadLocalRandom.current();
+        while (true) {
+            String base = rnd.ints(baseDigits, 0, 10).mapToObj(Integer::toString).collect(Collectors.joining());
+            for (int checkDigits = 0; checkDigits < 100; checkDigits++) {
+                String candidate = base + "%02d".formatted(checkDigits);
+                if (valid.test(candidate)) {
+                    return candidate;
+                }
+            }
+        }
     }
 }
