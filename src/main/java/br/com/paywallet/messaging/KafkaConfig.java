@@ -14,7 +14,7 @@ import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.util.backoff.FixedBackOff;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
+import tools.jackson.core.JacksonException;
 
 import io.micrometer.core.instrument.MeterRegistry;
 
@@ -52,7 +52,7 @@ public class KafkaConfig {
             deadLetters.accept(record, e);
         };
         var handler = new DefaultErrorHandler(countingDeadLetters, new FixedBackOff(1_000L, 3));
-        handler.addNotRetryableExceptions(JsonProcessingException.class);
+        handler.addNotRetryableExceptions(JacksonException.class);
         return handler;
     }
 }

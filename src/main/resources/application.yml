@@ -21,12 +21,15 @@ spring:
       port: ${REDIS_PORT:6379}
       timeout: 500ms
     mongodb:
-      uri: ${MONGO_URI:mongodb://localhost:27017/paywallet}
-      uuid-representation: standard
       auto-index-creation: true
     web:
       pageable:
         serialization-mode: via_dto
+
+  mongodb:
+    uri: ${MONGO_URI:mongodb://localhost:27017/paywallet}
+    representation:
+      uuid: standard
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
@@ -222,8 +225,11 @@ management:
   tracing:
     sampling:
       probability: ${TRACING_SAMPLING_PROBABILITY:1.0}
-  otlp:
-    tracing:
-      endpoint: ${OTLP_TRACING_ENDPOINT:http://localhost:4318/v1/traces}
-      export:
+    export:
+      otlp:
         enabled: ${OTLP_TRACING_EXPORT_ENABLED:false}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACING_ENDPOINT:http://localhost:4318/v1/traces}
