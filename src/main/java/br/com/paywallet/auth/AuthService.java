@@ -48,7 +48,7 @@ public class AuthService {
         this.dummyHash = passwordEncoder.encode("dummy-password-for-timing");
     }
 
-    public LoginResult login(String email, String password, DeviceAlerts.Device device) {
+    public LoginResult login(String email, String password, Device device) {
         String normalized = email.trim().toLowerCase(Locale.ROOT);
         var slot = limiter.acquire(normalized);
         Optional<User> user = Optional.empty();
@@ -79,11 +79,11 @@ public class AuthService {
         return new LoginResult(signIn(user.get(), device), null);
     }
 
-    public TokenResponse completeMfa(String mfaToken, String code, DeviceAlerts.Device device) {
+    public TokenResponse completeMfa(String mfaToken, String code, Device device) {
         return signIn(mfa.completeChallenge(mfaToken, code), device);
     }
 
-    private TokenResponse signIn(User user, DeviceAlerts.Device device) {
+    private TokenResponse signIn(User user, Device device) {
         devices.recordSignIn(user, device);
         return respond(user, refreshTokens.startFamily(user.getId()));
     }

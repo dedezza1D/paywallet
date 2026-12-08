@@ -140,6 +140,8 @@ services:
       NOTIFIER_URL: http://partners:8090/notify
       # Demo money: users add test funds to their own wallet.
       ALLOW_SELF_DEPOSIT: "true"
+      # One-click visitor accounts; reset.sh wipes them every night.
+      DEMO_ENABLED: "true"
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       MAIL_FROM: PayWallet demo <no-reply@${SITE_ADDRESS}>

@@ -56,13 +56,13 @@ public class AuthController {
     /** Session tokens, or {@code mfaRequired} with a token to finish at {@code /auth/login/mfa}. */
     @PostMapping("/auth/login")
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest req, HttpServletRequest request) {
-        var result = auth.login(req.email(), req.password(), device(request));
+        var result = auth.login(req.email(), req.password(), Device.from(request));
         return noStore(result.tokens() != null ? result.tokens() : result.challenge());
     }
 
     @PostMapping("/auth/login/mfa")
     public ResponseEntity<?> loginWithCode(@Valid @RequestBody MfaLoginRequest req, HttpServletRequest request) {
-        return noStore(auth.completeMfa(req.mfaToken(), req.code(), device(request)));
+        return noStore(auth.completeMfa(req.mfaToken(), req.code(), Device.from(request)));
     }
 
     @PostMapping("/auth/mfa/setup")
@@ -145,11 +145,6 @@ public class AuthController {
     @GetMapping("/.well-known/jwks.json")
     public Map<String, Object> jwks() {
         return publicJwks;
-    }
-
-    private static DeviceAlerts.Device device(HttpServletRequest request) {
-        return new DeviceAlerts.Device(request.getHeader("X-Device-Id"), request.getHeader("User-Agent"),
-                request.getRemoteAddr());
     }
 
     private static Long userId(Jwt jwt) {

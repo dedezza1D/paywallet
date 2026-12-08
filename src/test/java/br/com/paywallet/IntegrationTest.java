@@ -104,6 +104,12 @@ public abstract class IntegrationTest {
         // Set for the whole suite: a test with its own properties starts a second context, whose Kafka consumers
         // join the same groups and take messages the first context is waiting for.
         registry.add("app.security.cors-allowed-origins", () -> "http://localhost:8082");
+        // Also for the whole suite. MockMvc requests all share one address; the demo quota has its own test.
+        registry.add("app.demo.enabled", () -> "true");
+        registry.add("app.demo.max-per-ip-per-hour", () -> "100000");
+        registry.add("app.demo.max-per-day", () -> "100000");
+        // Startup seeding would call the mocked authorizer before any test stubs it; DemoIntegrationTest seeds itself.
+        registry.add("app.demo.seed-on-startup", () -> "false");
     }
 
     protected static final String WEBHOOK_SECRET = "test-webhook-secret";

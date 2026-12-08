@@ -191,6 +191,13 @@ app:
   limits:
     daily-transfer: ${DAILY_TRANSFER_LIMIT:5000.00}
     zone: America/Sao_Paulo
+  demo:
+    # One-click visitor accounts with fake money. Only for the public demo, whose data is wiped every night.
+    enabled: ${DEMO_ENABLED:false}
+    initial-balance: 1000.00
+    max-per-ip-per-hour: 5
+    max-per-day: 300
+    seed-on-startup: true
   crypto:
     kms-endpoint: ${KMS_ENDPOINT:http://localhost:4566}
     region: ${KMS_REGION:us-east-1}

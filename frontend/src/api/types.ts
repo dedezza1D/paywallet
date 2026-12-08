@@ -20,6 +20,11 @@ export type TokenResponse = {
 
 export type MfaChallenge = { mfaRequired: true; mfaToken: string; expiresIn: number }
 
+export type DemoCredentials = { email: string; password: string; pin: string }
+export type DemoSession = { tokens: TokenResponse; credentials: DemoCredentials }
+export type DemoContact = { id: number; name: string; pixKey: string }
+export type DemoInfo = { initialBalance: number; contacts: DemoContact[] }
+
 export type UserType = 'COMMON' | 'MERCHANT'
 
 export type User = {

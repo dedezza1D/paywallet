@@ -2,7 +2,7 @@ import { CheckCircle2, Info } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useIdempotencyKey } from '../api/idempotency'
-import { useLimits, useTransfer } from '../api/queries'
+import { useDemoInfo, useLimits, useTransfer } from '../api/queries'
 import type { TransferResponse, Visibility } from '../api/types'
 import { actionError, usePin } from '../components/feedback'
 import { Alert, Button, Card, Input, PageHeader, Row, Select } from '../components/ui'
@@ -13,6 +13,7 @@ export default function SendPage() {
   const transfer = useTransfer()
   const idempotency = useIdempotencyKey('transfer')
   const limits = useLimits()
+  const demo = useDemoInfo()
   const withPin = usePin()
   const [payee, setPayee] = useState(params.get('to') ?? '')
   const [amount, setAmount] = useState('')
@@ -71,6 +72,15 @@ export default function SendPage() {
             </span>
           </Alert>
           <Input label="Recipient's PayWallet ID" inputMode="numeric" value={payee} onChange={(e) => setPayee(e.target.value.replace(/\D/g, ''))} placeholder="e.g. 42" />
+          {demo.data && demo.data.contacts.length > 0 && (
+            <div className="flex flex-wrap gap-2" aria-label="Demo contacts">
+              {demo.data.contacts.map((contact) => (
+                <Button key={contact.id} type="button" variant="secondary" size="sm" onClick={() => setPayee(String(contact.id))}>
+                  {contact.name} #{contact.id}
+                </Button>
+              ))}
+            </div>
+          )}
           <Input
             label="Amount"
             inputMode="decimal"

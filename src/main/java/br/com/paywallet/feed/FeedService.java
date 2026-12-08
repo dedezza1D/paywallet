@@ -7,6 +7,7 @@ import java.util.UUID;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -26,10 +27,13 @@ public class FeedService {
 
     private final FeedRepository repository;
     private final ObjectMapper objectMapper;
+    private final ObjectProvider<PublicFeedPolicy> policies;
 
-    public FeedService(FeedRepository repository, ObjectMapper objectMapper) {
+    public FeedService(FeedRepository repository, ObjectMapper objectMapper,
+                       ObjectProvider<PublicFeedPolicy> policies) {
         this.repository = repository;
         this.objectMapper = objectMapper;
+        this.policies = policies;
     }
 
     /** Participant view: includes the amount. */
@@ -55,9 +59,12 @@ public class FeedService {
     @KafkaListener(topics = Topics.TRANSFERS_COMPLETED, groupId = "feed")
     public void onTransferCompleted(String payload) {
         var event = objectMapper.readValue(payload, TransferCompletedEvent.class);
+        var visibility = event.visibility() == Visibility.PUBLIC
+                && policies.stream().allMatch(policy -> policy.mayPublish(event.payerId()))
+                ? Visibility.PUBLIC : Visibility.PRIVATE;
         var entry = new FeedEntry(null, event.transactionId(), event.payerId(), event.payerName(),
                 event.payeeId(), event.payeeName(), List.of(event.payerId(), event.payeeId()),
-                event.amountCents(), event.message(), event.visibility(), event.createdAt());
+                event.amountCents(), event.message(), visibility, event.createdAt());
         try {
             repository.save(entry);
         } catch (DuplicateKeyException e) {

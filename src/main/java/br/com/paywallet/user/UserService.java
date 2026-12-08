@@ -83,12 +83,30 @@ public class UserService {
         return email;
     }
 
+    /** For accounts the server opens on its own, such as demo visitors: already verified, so no code is emailed. */
+    @Transactional
+    public User createVerified(CreateUserRequest req) {
+        var email = validate(req);
+        String documentIndex = cipher.blindIndex(req.document());
+        if (repository.existsByDocumentIndex(documentIndex) || repository.existsByEmail(email)) {
+            throw new BusinessException("Document or email already registered");
+        }
+        var user = open(req, email, documentIndex, passwordEncoder.encode(req.password()));
+        user.verifyEmail(clock.instant());
+        return user;
+    }
+
     private User persist(CreateUserRequest req, String email, String documentIndex, String passwordHash) {
+        var user = open(req, email, documentIndex, passwordHash);
+        events.publishEvent(new UserRegisteredEvent(user.getId(), user.getEmail()));
+        return user;
+    }
+
+    private User open(CreateUserRequest req, String email, String documentIndex, String passwordHash) {
         var newUser = new User(req.fullName(), req.document(), documentIndex, email, passwordHash, req.type());
         newUser.acceptTerms(termsVersion, clock.instant());
         var user = repository.save(newUser);
         ledger.openUserWallet(user.getId());
-        events.publishEvent(new UserRegisteredEvent(user.getId(), user.getEmail()));
         return user;
     }
 

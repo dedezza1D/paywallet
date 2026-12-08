@@ -1,9 +1,10 @@
-import type { TokenResponse, UserType } from './types'
+import type { DemoCredentials, DemoSession, TokenResponse, UserType } from './types'
 
 // The access token lives only in memory. The refresh token is kept per tab in sessionStorage, so closing the tab
 // ends the session; it never goes to localStorage, where it would outlive the browser session.
 const REFRESH_KEY = 'pw.refresh'
 const DEVICE_KEY = 'pw.device'
+const DEMO_KEY = 'pw.demo'
 const RENEW_BEFORE_MS = 60_000
 
 export type Claims = { userId: number; type: UserType; roles: string[]; expiresAt: number }
@@ -35,6 +36,17 @@ export function start(tokens: TokenResponse) {
   storage()?.setItem(REFRESH_KEY, tokens.refreshToken)
 }
 
+/** A demo account keeps its generated password and PIN for as long as the session lasts, so the app can show them. */
+export function startDemo(demo: DemoSession) {
+  start(demo.tokens)
+  storage()?.setItem(DEMO_KEY, JSON.stringify(demo.credentials))
+}
+
+export function demoCredentials(): DemoCredentials | null {
+  const saved = storage()?.getItem(DEMO_KEY)
+  return saved ? JSON.parse(saved) : null
+}
+
 export function refreshToken(): string | null {
   return storage()?.getItem(REFRESH_KEY) ?? null
 }
@@ -47,6 +59,7 @@ export function claims(): Claims | null {
 export function end() {
   access = null
   storage()?.removeItem(REFRESH_KEY)
+  storage()?.removeItem(DEMO_KEY)
   listeners.forEach((listener) => listener())
 }
 

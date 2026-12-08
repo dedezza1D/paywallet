@@ -108,7 +108,7 @@ public class TransactionPinService {
         return HMAC_PREFIX + cipher.blindIndex("transaction-pin:" + userId + ":" + pin);
     }
 
-    static boolean isTrivial(String pin) {
+    public static boolean isTrivial(String pin) {
         if (!pin.matches("\\d{6}")) {
             return true;
         }

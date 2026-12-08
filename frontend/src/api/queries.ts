@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { request } from './client'
 import * as session from './session'
 import type {
-  Balance, BillPayment, BillQuote, ClosureCheck, Card, CardStatement, CardTransaction, Cashback, CreditAnalysis, Dispute,
+  Balance, BillPayment, BillQuote, ClosureCheck, Card, CardStatement, CardTransaction, Cashback, CreditAnalysis, DemoInfo, Dispute,
   DisputeReason, FeedItem, FraudClaim, InstallmentOption, InstallmentPayment, KeyOwner, KycDocument, KycType, Limits,
   Loan, LoanQuote, Order, Page, PaymentReceipt, PixKey, PixKeyType, PixPayment, PixReturn, PixReturnReason, PrepaymentQuote,
   Product, PublicCharge, PublicFeedItem, StatementEntry, TransferResponse, Visibility, YieldSummary,
@@ -32,6 +32,15 @@ export async function closeAccount(body: { password: string; code?: string }) {
   await request('/auth/account/closure', { method: 'POST', body })
   session.end()
 }
+
+/** Answers 404 outside the public demo, which hides everything demo-only. */
+export const useDemoInfo = () =>
+  useQuery({
+    queryKey: ['demo'],
+    queryFn: () => request<DemoInfo>('/auth/demo', { auth: false }),
+    retry: false,
+    staleTime: Infinity,
+  })
 
 // ---------- Wallet ----------
 

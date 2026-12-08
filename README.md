@@ -561,9 +561,11 @@ schemas, builds both images for amd64 and arm64 on native runners and fails on f
 the only published service and gets the HTTPS certificate for the demo's domain. A KMS emulator keeps the master key
 from a seed file outside the repository, so a restart never orphans the encrypted fields; KYC documents go to an
 S3-compatible bucket; the external authorizer and notifier are replaced by a stub that always approves; and a nightly
-job uploads encrypted Postgres and MongoDB dumps to another bucket. The *Deploy demo* workflow rolls out a commit of
-`main` over SSH with a key that can only run the deploy script, and *Uptime* checks the site every three hours. Setup,
-deploy and restore steps are in [`deploy/vm/README.md`](deploy/vm/README.md).
+job uploads encrypted Postgres and MongoDB dumps to another bucket. Visitors can open a throwaway account with fake
+money from the sign-in page; the `DEMO_ENABLED` flag behind it is off everywhere else, and another nightly job wipes
+the demo's data. The *Deploy demo* workflow rolls out a commit of `main` over SSH with a key that can only run the
+deploy script, and *Uptime* checks the site every three hours. Setup, deploy and restore steps are in
+[`deploy/vm/README.md`](deploy/vm/README.md).
 
 ## API
 

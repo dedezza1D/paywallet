@@ -2,10 +2,12 @@ import { ShieldCheck, Sparkles, Zap } from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ApiError, errorMessage, request } from '../api/client'
+import { useDemoInfo } from '../api/queries'
 import type { MfaChallenge } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { Alert, Button, Input } from '../components/ui'
 import { Logo } from '../layout/AppLayout'
+import { money } from '../lib/format'
 import { formatCpf, isEmail, isValidCpf, onlyDigits, passwordProblem } from '../lib/validation'
 
 function AuthShell({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
@@ -122,7 +124,39 @@ export function LoginPage() {
         {error && <Alert>{error}</Alert>}
         <Button type="submit" className="w-full" size="lg" loading={busy}>Sign in</Button>
       </form>
+      <DemoEntry onSignedIn={() => navigate('/', { replace: true })} />
     </AuthShell>
+  )
+}
+
+function DemoEntry({ onSignedIn }: { onSignedIn: () => void }) {
+  const demo = useDemoInfo()
+  const { startDemo } = useAuth()
+  const [error, setError] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  if (!demo.data) return null
+
+  const start = async () => {
+    setBusy(true)
+    setError(undefined)
+    try {
+      await startDemo()
+      onSignedIn()
+    } catch (e) {
+      setError(errorMessage(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="mt-6 space-y-3 border-t border-line pt-6">
+      <Button variant="secondary" className="w-full" size="lg" loading={busy} onClick={start}>Try the demo, no sign-up</Button>
+      <p className="text-center text-xs text-muted">
+        Opens a throwaway account with {money(demo.data.initialBalance)} of fake money. Everything is wiped every night.
+      </p>
+      {error && <Alert>{error}</Alert>}
+    </div>
   )
 }
 
