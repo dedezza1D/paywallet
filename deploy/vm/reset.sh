@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Wipes the demo's data and starts it again with only the seeded contacts. Postgres, Redis, MongoDB and Kafka go
-# together, so none of them keeps references to data the others lost; the KMS key and the certificates stay.
+# Wipes the demo's data and starts it again with only the seeded contacts. Postgres, Redis, MongoDB, Kafka and the
+# file store go together, so none of them keeps references to data the others lost; the KMS key and the certificates
+# stay.
 set -euo pipefail
 
 home=/opt/paywallet
@@ -14,8 +15,9 @@ main() {
                  --env-file "$env_file")
 
   "${compose[@]}" stop app
-  "${compose[@]}" rm --force --stop postgres redis mongo kafka
-  docker volume rm paywallet-demo_pgdata paywallet-demo_redisdata paywallet-demo_mongodata paywallet-demo_kafkadata
+  "${compose[@]}" rm --force --stop postgres redis mongo kafka files
+  docker volume rm paywallet-demo_pgdata paywallet-demo_redisdata paywallet-demo_mongodata paywallet-demo_kafkadata \
+    paywallet-demo_filesdata
   rotate_jwt_key
   "${compose[@]}" up -d --wait --wait-timeout 300
   echo "Demo data reset"

@@ -11,6 +11,9 @@
 {$SITE_ADDRESS:localhost} {
 	encode zstd gzip
 
+	# Routes added by a deployment, such as the single-VM demo's file store; none elsewhere.
+	import /etc/caddy/site.d/*
+
 	handle_path /api/* {
 		reverse_proxy {$API_UPSTREAM:app:8080}
 	}

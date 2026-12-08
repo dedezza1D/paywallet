@@ -6,14 +6,14 @@ The whole stack on one VM with Docker Compose. Sized for an Oracle Cloud Always 
 ```
  Browser ──HTTPS──▶ Caddy (web app, /api proxy, certificate) ──▶ app ──▶ Postgres, Redis, MongoDB, Kafka
                                                                    ├──▶ KMS emulator (master key from a seed file)
-                                                                   ├──▶ R2 bucket (KYC documents)
+                                                                   ├──▶ file store (KYC documents, S3 API)
                                                                    └──▶ stub authorizer and notifier
- nightly: pg_dump + mongodump ──age──▶ R2 backup bucket
  nightly: reset.sh wipes the data stores; the app seeds the demo contacts again
 ```
 
 Only ports 80 and 443 are published. Mailpit and Grafana listen on the VM's loopback address and are reached through
-an SSH tunnel.
+an SSH tunnel. Nothing runs outside the VM: KYC documents stay on its disk, in a file store that Caddy exposes only
+for presigned download links.
 
 | Memory limit | Service |
 |---|---|
@@ -21,7 +21,7 @@ an SSH tunnel.
 | 768 MB | Kafka (heap 384 MB) |
 | 512 MB | MongoDB (cache 256 MB) |
 | 384 MB each | Postgres, Prometheus, Tempo, Grafana |
-| 128 MB or less | Redis, Caddy, Mailpit, KMS emulator, stub |
+| 128 MB or less | Redis, Caddy, Mailpit, KMS emulator, file store, stub |
 
 ## One-time setup
 
@@ -39,18 +39,16 @@ sudo netfilter-persistent save
 **Packages and user.**
 
 ```bash
-sudo apt update && sudo apt install -y docker.io docker-compose-v2 git age rclone
+sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
 sudo useradd --system --create-home --home-dir /opt/paywallet --shell /bin/bash --groups docker deploy
 sudo -u deploy git clone https://github.com/dedezza1D/paywallet.git /opt/paywallet/repo
 ```
 
-**Secrets**, generated on the VM, each file `chmod 600` and owned by `deploy`. Keep a copy of all three in a
-password manager: the KMS seed is the only way to read the encrypted fields, in the database and in the backups.
+**Secrets**, generated on the VM, each file `chmod 600` and owned by `deploy`. Keep a copy of both in a password
+manager: the KMS seed is the only way to read the encrypted fields in the database.
 
 - `/opt/paywallet/.env` from `env.example`
 - `/opt/paywallet/kms-seed.yaml` from `kms-seed.example.yaml` (its `KeyId` is also `KMS_KEY_ID` in `.env`)
-- `/opt/paywallet/backup.env` from `backup.env.example`, with the public key of an age key pair created on your own
-  machine (`age-keygen -o paywallet-backup.key`)
 
 **Domain.** Point the host name in `SITE_ADDRESS` at the VM's public address (for a DuckDNS name, on duckdns.org).
 Caddy gets and renews the certificate on its own.
@@ -66,19 +64,11 @@ Repository secrets for the workflow: `DEMO_SSH_KEY` (the private key), `DEMO_SSH
 `DEMO_SSH_KNOWN_HOSTS` (`ssh-keyscan <host>`). Repository variable for the uptime check: `DEMO_URL`
 (`https://<host>`).
 
-**Backups.**
-
-```bash
-sudo cp /opt/paywallet/repo/deploy/vm/systemd/paywallet-backup.* /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now paywallet-backup.timer
-sudo systemctl start paywallet-backup.service && journalctl -u paywallet-backup -n 20
-```
-
 **Nightly reset.** Anyone can open a throwaway account from the sign-in page (`DEMO_ENABLED`), so the data is wiped
-every night at 04:00, after the backup, and the app seeds the demo contacts again on start. The script also replaces
-`JWT_PRIVATE_KEY` in `.env`: user ids start over after a wipe, and a token signed with the old key would belong to
-whoever gets its id next. That key changing every night is expected; the copy in the password manager is not needed
-for it.
+every night at 04:00, KYC documents included, and the app seeds the demo contacts again on start. Nothing in the demo
+outlives a day, which is why it has no backups. The script also replaces `JWT_PRIVATE_KEY` in `.env`: user ids start
+over after a wipe, and a token signed with the old key would belong to whoever gets its id next. That key changing
+every night is expected; the copy in the password manager is not needed for it.
 
 ```bash
 sudo cp /opt/paywallet/repo/deploy/vm/systemd/paywallet-reset.* /etc/systemd/system/
@@ -108,21 +98,21 @@ ssh -L 8025:127.0.0.1:8025 -L 3000:127.0.0.1:3000 <you>@<host>
 
 Then http://localhost:8025 (Mailpit) and http://localhost:3000 (Grafana, `admin` and `GRAFANA_ADMIN_PASSWORD`).
 
-## Restoring
-
-```bash
-rclone copy backup:<bucket>/paywallet/postgres-<stamp>.dump.age .   # with backup.env loaded
-age -d -i paywallet-backup.key postgres-<stamp>.dump.age \
-  | docker exec -i paywallet-demo-postgres-1 pg_restore -U paywallet -d paywallet --clean --if-exists
-age -d -i paywallet-backup.key mongo-<stamp>.archive.gz.age \
-  | docker exec -i paywallet-demo-mongo-1 mongorestore --archive --gzip --drop
-```
-
-Stop the app first (`docker stop paywallet-demo-app-1`) and start it again afterwards. The same `kms-seed.yaml`
-must be in place, or the restored data stays encrypted.
-
 ## Free tier limits
 
+- A quota policy in the root compartment keeps the tenancy within the Always Free compute and block storage
+  allowance, so a paid shape or extra storage cannot be created by mistake:
+
+  ```
+  zero compute-core quotas in tenancy
+  set compute-core quota standard-a1-core-count to 2 in tenancy
+  zero compute-memory quotas in tenancy
+  set compute-memory quota standard-a1-memory-count to 12 in tenancy
+  set block-storage quota total-storage-gb to 200 in tenancy
+  set block-storage quota backup-count to 5 in tenancy
+  ```
+
+  It covers compute and block storage only; the account itself is charged only after an upgrade to Pay As You Go.
 - Oracle may reclaim an Always Free instance that stays below 20% of CPU (95th percentile), network and memory for
   seven days; with 6 GB this stack keeps memory use above that, on 12 GB it would stay below. An account nobody
   signs in to for 30 days may be considered abandoned.

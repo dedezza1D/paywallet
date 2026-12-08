@@ -1,0 +1,5 @@
+# Presigned KYC document links point at the demo's own host. The signature covers the Host header, which
+# reverse_proxy passes through unchanged, and the bucket path is kept.
+handle /paywallet-files/* {
+	reverse_proxy files:7070
+}
