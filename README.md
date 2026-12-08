@@ -67,6 +67,13 @@ experience end to end.
   `X-Device-Id`, or by the user agent) sends an email with the time, IP address and device.
 - **Per-IP limits**: sign-up, login, codes and password reset accept 30 requests per minute from one address
   (`AUTH_IP_RATE_LIMIT`), against password spraying and guessing across accounts.
+- **Terms and account closure**: sign-up requires `acceptedTerms` and records the accepted version
+  (`TERMS_VERSION`). `POST /auth/account/closure` closes the account with the password (and a 2FA code when it is
+  on) once there is no balance, active loan, card debt, pending payment or open charge left. Records are kept;
+  Pix keys are released, cards cancelled and sessions revoked, and access tokens already issued are refused until
+  they expire.
+- **CORS** stays off unless `CORS_ALLOWED_ORIGINS` lists the browser origins allowed to call the API directly. The
+  web app goes through its own proxy and mobile apps are not subject to CORS.
 
 Configure `JWT_PRIVATE_KEY` (RSA PKCS#8 PEM) outside development. Without it an ephemeral key is generated at
 startup, so tokens die on restart and do not work across instances.
@@ -565,6 +572,8 @@ application runs directly.
 | POST | `/auth/mfa/enable` | user | Confirm TOTP with a code; returns the recovery codes once |
 | POST | `/auth/mfa/disable` | user | Turn TOTP off (`password` and a code or recovery code) |
 | POST | `/auth/login/mfa` | public | Finish a login that answered `mfaRequired` (`mfaToken`, `code`) |
+| GET | `/auth/account/closure` | user | Whether the account can be closed, and what is left to settle |
+| POST | `/auth/account/closure` | user | Close the account for good (`password`, and `code` with 2FA) |
 | GET | `/.well-known/jwks.json` | public | Public key to validate access tokens |
 | GET | `/feed` | public | Public feed, without amounts |
 | GET | `/users/{id}` | owner | User profile |

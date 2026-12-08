@@ -63,7 +63,7 @@ class JwtConfigTest {
     private static SecurityProperties props(String privateKey, String acceptedPublicKeys) {
         return new SecurityProperties(
                 new SecurityProperties.Jwt(ISSUER, AUDIENCE, Duration.ofMinutes(15), privateKey, acceptedPublicKeys),
-                null, 0, null, false, null, null, null, 0);
+                null, 0, null, false, null, null, null, 0, null);
     }
 
     private static RSAKey withThumbprintId(RSAKey key) throws Exception {

@@ -1,6 +1,7 @@
 package br.com.paywallet.auth;
 
 import java.time.Duration;
+import java.util.List;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -14,6 +15,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param pin               transaction PIN required to move money out
  * @param mfa               TOTP second factor
  * @param ipRateLimit       requests per minute and client IP accepted on the public authentication endpoints
+ * @param corsAllowedOrigins browser origins allowed to call the API directly; empty leaves CORS off
  */
 @ConfigurationProperties(prefix = "app.security")
 public record SecurityProperties(
@@ -25,7 +27,8 @@ public record SecurityProperties(
         Codes codes,
         Pin pin,
         Mfa mfa,
-        int ipRateLimit) {
+        int ipRateLimit,
+        List<String> corsAllowedOrigins) {
 
     /**
      * @param privateKey         RSA PKCS#8 PEM. Empty = ephemeral key generated at startup
