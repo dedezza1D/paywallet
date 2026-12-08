@@ -12,8 +12,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import br.com.paywallet.card.CardDtos.AuthorizationRequest;
 import br.com.paywallet.card.CardDtos.ClearingRequest;
@@ -94,7 +94,7 @@ public class CardWebhookController {
         T payload;
         try {
             payload = objectMapper.readValue(body, type);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             return problem(HttpStatus.BAD_REQUEST, "Malformed payload");
         }
         var violations = validator.validate(payload);

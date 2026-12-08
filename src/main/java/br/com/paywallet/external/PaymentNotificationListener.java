@@ -7,8 +7,7 @@ import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import br.com.paywallet.credit.InstallmentOverdueEvent;
 import br.com.paywallet.ledger.Money;
@@ -40,24 +39,21 @@ public class PaymentNotificationListener {
     }
 
     @KafkaListener(topics = Topics.TRANSFERS_COMPLETED, groupId = "notifications")
-    public void onTransferCompleted(String payload, @Header(EventHeaders.EVENT_ID) String eventId)
-            throws JsonProcessingException {
+    public void onTransferCompleted(String payload, @Header(EventHeaders.EVENT_ID) String eventId) {
         var event = objectMapper.readValue(payload, TransferCompletedEvent.class);
         notifyOnce(eventId, event.payeeEmail(), "You received R$ %s from %s"
                 .formatted(Money.fromCents(event.amountCents()).toPlainString(), event.payerName()));
     }
 
     @KafkaListener(topics = Topics.PIX_RECEIVED, groupId = "notifications")
-    public void onPixReceived(String payload, @Header(EventHeaders.EVENT_ID) String eventId)
-            throws JsonProcessingException {
+    public void onPixReceived(String payload, @Header(EventHeaders.EVENT_ID) String eventId) {
         var event = objectMapper.readValue(payload, PixReceivedEvent.class);
         notifyOnce(eventId, event.payeeEmail(), "You received a Pix of R$ %s from %s"
                 .formatted(Money.fromCents(event.amountCents()).toPlainString(), event.payerName()));
     }
 
     @KafkaListener(topics = Topics.CHARGES_PAID, groupId = "notifications")
-    public void onChargePaid(String payload, @Header(EventHeaders.EVENT_ID) String eventId)
-            throws JsonProcessingException {
+    public void onChargePaid(String payload, @Header(EventHeaders.EVENT_ID) String eventId) {
         var event = objectMapper.readValue(payload, ChargePaidEvent.class);
         String label = event.reference() != null ? event.reference() : event.chargeId().toString();
         notifyOnce(eventId, event.merchantEmail(), "Charge %s paid: R$ %s (R$ %s net)".formatted(label,
@@ -65,8 +61,7 @@ public class PaymentNotificationListener {
     }
 
     @KafkaListener(topics = Topics.LOAN_INSTALLMENT_OVERDUE, groupId = "notifications")
-    public void onInstallmentOverdue(String payload, @Header(EventHeaders.EVENT_ID) String eventId)
-            throws JsonProcessingException {
+    public void onInstallmentOverdue(String payload, @Header(EventHeaders.EVENT_ID) String eventId) {
         var event = objectMapper.readValue(payload, InstallmentOverdueEvent.class);
         notifyOnce(eventId, event.email(), ("Installment %d of your loan (R$ %s, due %s) is overdue. Keep a balance "
                 + "in your wallet so it can be debited.").formatted(event.number(),
@@ -74,8 +69,7 @@ public class PaymentNotificationListener {
     }
 
     @KafkaListener(topics = Topics.MARKETPLACE_ORDERS_COMPLETED, groupId = "notifications")
-    public void onOrderCompleted(String payload, @Header(EventHeaders.EVENT_ID) String eventId)
-            throws JsonProcessingException {
+    public void onOrderCompleted(String payload, @Header(EventHeaders.EVENT_ID) String eventId) {
         var event = objectMapper.readValue(payload, OrderCompletedEvent.class);
         String cashback = event.cashbackCents() > 0
                 ? " R$ %s cashback credited to your wallet.".formatted(Money.fromCents(event.cashbackCents()).toPlainString())

@@ -13,8 +13,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import br.com.paywallet.ledger.Money;
 import br.com.paywallet.messaging.Topics;
@@ -54,7 +53,7 @@ public class FeedService {
 
     /** Idempotent: the unique index on transactionId absorbs redelivered events. */
     @KafkaListener(topics = Topics.TRANSFERS_COMPLETED, groupId = "feed")
-    public void onTransferCompleted(String payload) throws JsonProcessingException {
+    public void onTransferCompleted(String payload) {
         var event = objectMapper.readValue(payload, TransferCompletedEvent.class);
         var entry = new FeedEntry(null, event.transactionId(), event.payerId(), event.payerName(),
                 event.payeeId(), event.payeeName(), List.of(event.payerId(), event.payeeId()),
