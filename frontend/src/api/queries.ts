@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { request } from './client'
 import * as session from './session'
 import type {
-  Balance, BillPayment, BillQuote, Card, CardStatement, CardTransaction, Cashback, CreditAnalysis, Dispute,
+  Balance, BillPayment, BillQuote, ClosureCheck, Card, CardStatement, CardTransaction, Cashback, CreditAnalysis, Dispute,
   DisputeReason, FeedItem, FraudClaim, InstallmentOption, InstallmentPayment, KeyOwner, KycDocument, KycType, Limits,
   Loan, LoanQuote, Order, Page, PaymentReceipt, PixKey, PixKeyType, PixPayment, PixReturn, PixReturnReason, PrepaymentQuote,
   Product, PublicCharge, PublicFeedItem, StatementEntry, TransferResponse, Visibility, YieldSummary,
@@ -23,6 +23,14 @@ const MONEY_KEYS = [['balance'], ['statement'], ['limits'], ['feed'], ['pix-paym
 export function useInvalidateMoney() {
   const queryClient = useQueryClient()
   return () => Promise.all(MONEY_KEYS.map((queryKey) => queryClient.invalidateQueries({ queryKey })))
+}
+
+export const useClosureCheck = () =>
+  useQuery({ queryKey: ['closure'], queryFn: () => request<ClosureCheck>('/auth/account/closure'), staleTime: 0 })
+
+export async function closeAccount(body: { password: string; code?: string }) {
+  await request('/auth/account/closure', { method: 'POST', body })
+  session.end()
 }
 
 // ---------- Wallet ----------

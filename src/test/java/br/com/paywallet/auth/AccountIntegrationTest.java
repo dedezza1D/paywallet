@@ -130,7 +130,8 @@ class AccountIntegrationTest extends IntegrationTest {
     private ResultActions signUp(String email, String password) throws Exception {
         String document = randomCpf();
         return send("/users", """
-                {"fullName": "New Customer", "document": "%s", "email": "%s", "password": "%s", "type": "COMMON"}
+                {"fullName": "New Customer", "document": "%s", "email": "%s", "password": "%s", "type": "COMMON",
+                 "acceptedTerms": true}
                 """.formatted(document, email, password));
     }
 
