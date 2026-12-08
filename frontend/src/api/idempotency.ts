@@ -7,10 +7,7 @@ const TTL_MS = 60 * 60 * 1000
 
 type Entry = { intent: string; key: string; createdAt: number }
 
-/**
- * Keeps one Idempotency-Key per payment intent until the server accepts it, so a retry after a lost response or a
- * reload is replayed instead of paid twice. Only a hash of the intent is stored.
- */
+// One key per payment intent until the server accepts it, so a retry after a lost response is replayed, not paid twice.
 export function useIdempotencyKey(scope: string) {
   const memory = useRef<Entry | null>(null)
   const slot = PREFIX + scope
