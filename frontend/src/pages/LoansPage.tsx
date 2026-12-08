@@ -1,7 +1,8 @@
 import { HandCoins } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link } from 'react-router'
-import { ApiError, errorMessage, newIdempotencyKey } from '../api/client'
+import { ApiError, errorMessage } from '../api/client'
+import { useIdempotencyKey } from '../api/idempotency'
 import { simulateLoan, useContractLoan, useCreditAnalysis, useLoans } from '../api/queries'
 import type { LoanQuote } from '../api/types'
 import { useToast } from '../components/feedback'
@@ -80,6 +81,7 @@ export default function LoansPage() {
 
 function Simulator({ available }: { available: number }) {
   const contract = useContractLoan()
+  const idempotency = useIdempotencyKey('loan-contract')
   const toast = useToast()
   const [amount, setAmount] = useState('')
   const [installments, setInstallments] = useState(12)
@@ -106,7 +108,9 @@ function Simulator({ available }: { available: number }) {
 
   const confirm = async () => {
     if (!quote) return
-    await contract.mutateAsync({ idempotencyKey: newIdempotencyKey(), value: quote.value, installments: quote.installments })
+    const intent = { value: quote.value, installments: quote.installments }
+    await contract.mutateAsync({ idempotencyKey: idempotency.keyFor(intent), ...intent })
+    idempotency.settle()
     toast(`${money(quote.value)} credited to your balance`)
     setConfirming(false)
     setQuote(undefined)

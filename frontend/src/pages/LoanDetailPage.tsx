@@ -1,7 +1,8 @@
 import { ArrowLeft } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { errorMessage, newIdempotencyKey } from '../api/client'
+import { errorMessage } from '../api/client'
+import { useIdempotencyKey } from '../api/idempotency'
 import { prepaymentQuote, useLoan, usePayInstallment, usePrepay } from '../api/queries'
 import type { PrepaymentQuote } from '../api/types'
 import { actionError, usePin, useToast } from '../components/feedback'
@@ -94,6 +95,7 @@ export default function LoanDetailPage() {
 
 function PrepayDialog({ loanId, remaining, onClose }: { loanId: string; remaining: number; onClose: () => void }) {
   const prepay = usePrepay(loanId)
+  const idempotency = useIdempotencyKey(`loan-prepayment:${loanId}`)
   const withPin = usePin()
   const toast = useToast()
   const [count, setCount] = useState(remaining)
@@ -117,13 +119,15 @@ function PrepayDialog({ loanId, remaining, onClose }: { loanId: string; remainin
 
   const confirm = async () => {
     if (!quote) return
-    const idempotencyKey = newIdempotencyKey()
+    const intent = { installments: count === remaining ? undefined : count }
+    const idempotencyKey = idempotency.keyFor(intent)
     try {
       await withPin({
         title: 'Confirm early payment',
         summary: <p className="text-sm text-muted">Pay <strong className="text-ink">{money(quote.total)}</strong> now.</p>,
-        run: (pin) => prepay.mutateAsync({ pin, idempotencyKey, installments: count === remaining ? undefined : count }),
+        run: (pin) => prepay.mutateAsync({ pin, idempotencyKey, ...intent }),
       })
+      idempotency.settle()
       toast(count === remaining ? 'Loan paid off' : `${count} installments paid in advance`)
       onClose()
     } catch (e) {

@@ -1,6 +1,7 @@
 import { ArrowDownLeft, ArrowUpRight, Eye, EyeOff, Plus } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { errorMessage } from '../api/client'
+import { useIdempotencyKey } from '../api/idempotency'
 import { useBalance, useDeposit } from '../api/queries'
 import type { StatementEntry } from '../api/types'
 import { dateTime, ledgerLabel, money, parseAmount } from '../lib/format'
@@ -35,6 +36,7 @@ export function BalanceCard() {
 
 function DepositDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const deposit = useDeposit()
+  const idempotency = useIdempotencyKey('deposit')
   const toast = useToast()
   const [amount, setAmount] = useState('')
   const value = parseAmount(amount)
@@ -42,7 +44,8 @@ function DepositDialog({ open, onClose }: { open: boolean; onClose: () => void }
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (!value) return
-    await deposit.mutateAsync(value)
+    await deposit.mutateAsync({ value, idempotencyKey: idempotency.keyFor({ value }) })
+    idempotency.settle()
     toast(`${money(value)} added to your balance`)
     setAmount('')
     onClose()

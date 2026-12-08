@@ -52,8 +52,8 @@ export function useTransfer() {
 export function useDeposit() {
   const invalidate = useInvalidateMoney()
   return useMutation({
-    mutationFn: (value: number) =>
-      request(`/users/${me()}/deposit`, { method: 'POST', body: { value }, idempotencyKey: crypto.randomUUID() }),
+    mutationFn: ({ value, idempotencyKey }: { value: number; idempotencyKey: string }) =>
+      request(`/users/${me()}/deposit`, { method: 'POST', body: { value }, idempotencyKey }),
     onSuccess: invalidate,
   })
 }

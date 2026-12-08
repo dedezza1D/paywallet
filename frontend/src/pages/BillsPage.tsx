@@ -1,6 +1,7 @@
 import { FileText } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
-import { errorMessage, newIdempotencyKey } from '../api/client'
+import { errorMessage } from '../api/client'
+import { useIdempotencyKey } from '../api/idempotency'
 import { lookupBill, useBillPayments, usePayBill } from '../api/queries'
 import type { BillQuote } from '../api/types'
 import { actionError, usePin, useToast } from '../components/feedback'
@@ -15,6 +16,7 @@ export default function BillsPage() {
   const [error, setError] = useState<string>()
   const [looking, setLooking] = useState(false)
   const pay = usePayBill()
+  const idempotency = useIdempotencyKey('bill-payment')
   const withPin = usePin()
   const toast = useToast()
   const digits = onlyDigits(code)
@@ -37,13 +39,15 @@ export default function BillsPage() {
   const confirm = async () => {
     if (!quote || !value) return
     setError(undefined)
-    const idempotencyKey = newIdempotencyKey()
+    const intent = { code: digits, value: openAmount ? value : undefined }
+    const idempotencyKey = idempotency.keyFor(intent)
     try {
       await withPin({
         title: 'Confirm bill payment',
         summary: <p className="text-sm text-muted">Pay <strong className="text-ink">{money(value)}</strong> to {quote.beneficiaryName}.</p>,
-        run: (pin) => pay.mutateAsync({ pin, idempotencyKey, code: digits, value: openAmount ? value : undefined }),
+        run: (pin) => pay.mutateAsync({ pin, idempotencyKey, ...intent }),
       })
+      idempotency.settle()
       toast('Payment sent to the bank')
       setQuote(undefined)
       setCode('')

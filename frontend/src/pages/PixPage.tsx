@@ -1,7 +1,8 @@
 import { ArrowDownLeft, ArrowUpRight, KeyRound, Plus, QrCode, Trash2 } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
-import { errorMessage, newIdempotencyKey } from '../api/client'
+import { errorMessage } from '../api/client'
+import { useIdempotencyKey } from '../api/idempotency'
 import { createQrCode, lookupPixKey, useDeletePixKey, usePixKeys, usePixPayments, useRegisterPixKey, useSendPix } from '../api/queries'
 import type { KeyOwner, PixKeyType } from '../api/types'
 import { useUser } from '../auth/AuthContext'
@@ -48,6 +49,7 @@ function SendPix() {
   const [error, setError] = useState<string>()
   const [looking, setLooking] = useState(false)
   const send = useSendPix()
+  const idempotency = useIdempotencyKey('pix-payment')
   const withPin = usePin()
   const navigate = useNavigate()
   const value = parseAmount(amount)
@@ -68,8 +70,11 @@ function SendPix() {
   const pay = async (event: FormEvent) => {
     event.preventDefault()
     setError(undefined)
-    const idempotencyKey = newIdempotencyKey()
     const byCode = mode === 'code'
+    const intent = byCode
+      ? { brCode: brCode.trim(), value: value ?? undefined }
+      : { key: key.trim(), value: value!, description: description.trim() || undefined }
+    const idempotencyKey = idempotency.keyFor(intent)
     try {
       const payment = await withPin({
         title: 'Confirm Pix',
@@ -80,10 +85,9 @@ function SendPix() {
               : <>Send <strong className="text-ink">{money(value)}</strong> to <strong className="text-ink">{owner?.name}</strong>.</>}
           </p>
         ),
-        run: (pin) => send.mutateAsync(byCode
-          ? { pin, idempotencyKey, brCode: brCode.trim(), value: value ?? undefined }
-          : { pin, idempotencyKey, key: key.trim(), value: value!, description: description.trim() || undefined }),
+        run: (pin) => send.mutateAsync({ pin, idempotencyKey, ...intent }),
       })
+      idempotency.settle()
       navigate(`/pix/payments/${payment.endToEndId}`)
     } catch (e) {
       setError(actionError(e))

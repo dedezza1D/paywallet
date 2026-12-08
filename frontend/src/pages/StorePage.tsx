@@ -1,6 +1,6 @@
 import { Gift, Smartphone } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
-import { newIdempotencyKey } from '../api/client'
+import { useIdempotencyKey } from '../api/idempotency'
 import { useCashback, useOrder, useOrders, useProducts, usePurchase } from '../api/queries'
 import type { Product } from '../api/types'
 import { actionError, usePin } from '../components/feedback'
@@ -60,6 +60,7 @@ export default function StorePage() {
 
 function BuyDialog({ product, onClose, onOrdered }: { product: Product; onClose: () => void; onOrdered: (id: string) => void }) {
   const purchase = usePurchase()
+  const idempotency = useIdempotencyKey('marketplace-order')
   const withPin = usePin()
   const [value, setValue] = useState(product.values[0])
   const [phone, setPhone] = useState('')
@@ -71,13 +72,15 @@ function BuyDialog({ product, onClose, onOrdered }: { product: Product; onClose:
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setError(undefined)
-    const idempotencyKey = newIdempotencyKey()
+    const intent = { productId: product.id, value, phoneNumber: recharge ? phoneDigits : undefined }
+    const idempotencyKey = idempotency.keyFor(intent)
     try {
       const order = await withPin({
         title: `Buy ${product.brand}`,
         summary: <p className="text-sm text-muted">Pay <strong className="text-ink">{money(value)}</strong> from your balance.</p>,
-        run: (pin) => purchase.mutateAsync({ pin, idempotencyKey, productId: product.id, value, phoneNumber: recharge ? phoneDigits : undefined }),
+        run: (pin) => purchase.mutateAsync({ pin, idempotencyKey, ...intent }),
       })
+      idempotency.settle()
       onOrdered(order.id)
     } catch (e) {
       setError(actionError(e))

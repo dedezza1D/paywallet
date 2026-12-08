@@ -51,7 +51,9 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
         body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       })
     } catch {
-      throw new ApiError(0, 'Could not reach PayWallet. Check your connection and try again.')
+      throw new ApiError(0, idempotencyKey
+        ? 'Could not reach PayWallet. Check your connection and try again: it will not be processed twice.'
+        : 'Could not reach PayWallet. Check your connection and try again.')
     }
   }
 

@@ -1,7 +1,8 @@
 import { ArrowLeft, CheckCircle2, Clock, ShieldAlert, Undo2, XCircle } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { errorMessage, newIdempotencyKey } from '../api/client'
+import { errorMessage } from '../api/client'
+import { useIdempotencyKey } from '../api/idempotency'
 import { useFileFraudClaim, useFraudClaims, usePixPayment, usePixReturns, useReturnPix } from '../api/queries'
 import type { PixPayment, PixReturnReason } from '../api/types'
 import { actionError, usePin, useToast } from '../components/feedback'
@@ -94,6 +95,7 @@ function StatusIcon({ status }: { status: PixPayment['status'] }) {
 
 function ReturnDialog({ open, onClose, payment, available }: { open: boolean; onClose: () => void; payment: PixPayment; available: number }) {
   const giveBack = useReturnPix(payment.endToEndId)
+  const idempotency = useIdempotencyKey(`pix-return:${payment.endToEndId}`)
   const withPin = usePin()
   const toast = useToast()
   const [amount, setAmount] = useState(available.toFixed(2).replace('.', ','))
@@ -105,13 +107,14 @@ function ReturnDialog({ open, onClose, payment, available }: { open: boolean; on
     event.preventDefault()
     if (!value) return
     setError(undefined)
-    const idempotencyKey = newIdempotencyKey()
+    const idempotencyKey = idempotency.keyFor({ value, reason })
     try {
       await withPin({
         title: 'Confirm return',
         summary: <p className="text-sm text-muted">Return <strong className="text-ink">{money(value)}</strong> to {payment.counterpartyName}.</p>,
         run: (pin) => giveBack.mutateAsync({ pin, idempotencyKey, value, reason }),
       })
+      idempotency.settle()
       toast('Return requested')
       onClose()
     } catch (e) {
