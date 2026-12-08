@@ -183,5 +183,6 @@ public class PixPayment {
     public String getFailureReason() { return failureReason; }
     public int getAttempts() { return attempts; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
     public Instant getSettledAt() { return settledAt; }
 }

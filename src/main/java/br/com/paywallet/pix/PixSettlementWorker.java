@@ -1,6 +1,7 @@
 package br.com.paywallet.pix;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 
 import org.slf4j.Logger;
@@ -23,6 +24,8 @@ import br.com.paywallet.ledger.LedgerTransactionType;
 import br.com.paywallet.observability.PartnerCalls;
 import br.com.paywallet.pix.PixGateway.PixOrder;
 import br.com.paywallet.user.UserService;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 
 /**
  * Submits pending outgoing Pix to the network. Accepted payments complete; rejected ones are reversed in the
@@ -43,11 +46,13 @@ class PixSettlementWorker {
     private final DailyLimitService limits;
     private final BalanceCache balanceCache;
     private final TransactionTemplate transactions;
+    private final PixProperties properties;
     private final Clock clock;
 
     PixSettlementWorker(PixPaymentRepository payments, PixGateway gateway, PartnerCalls partners, LedgerService ledger,
                         UserService users, DailyLimitService limits, BalanceCache balanceCache,
-                        TransactionTemplate transactions, Clock clock) {
+                        TransactionTemplate transactions, PixProperties properties, MeterRegistry meters,
+                        Clock clock) {
         this.payments = payments;
         this.gateway = gateway;
         this.partners = partners;
@@ -56,7 +61,13 @@ class PixSettlementWorker {
         this.limits = limits;
         this.balanceCache = balanceCache;
         this.transactions = transactions;
+        this.properties = properties;
         this.clock = clock;
+        Gauge.builder("paywallet.pix.unresolved", () -> payments.countByStatusAndCreatedAtBefore(
+                        PixPayment.Status.PENDING, clock.instant().minus(properties.unresolvedAfter())))
+                .description("Pending items older than app.pix.unresolved-after, waiting for a manual check")
+                .tag("kind", "payment")
+                .register(meters);
     }
 
     @Scheduled(fixedDelayString = "${app.pix.settlement-interval}")
@@ -76,7 +87,7 @@ class PixSettlementWorker {
             result = partners.call("pix-psp", "submit", () -> gateway.submit(order));
         } catch (RuntimeException e) {
             log.warn("Pix {} not submitted, will retry: {}", payment.getEndToEndId(), e.getMessage());
-            payment.recordFailedAttempt(e.getMessage(), clock.instant());
+            retryLater(payment, e.getMessage());
             return;
         }
 
@@ -84,11 +95,46 @@ class PixSettlementWorker {
             payment.complete(clock.instant());
             return;
         }
+        // A resubmission after a lost answer is refused, yet only the network knows whether the first one went through.
+        PixGateway.Settlement settlement;
+        try {
+            settlement = partners.call("pix-psp", "settlement", () -> gateway.settlementOf(payment.getEndToEndId()));
+        } catch (RuntimeException e) {
+            log.warn("Pix {} refused, status unknown, will retry: {}", payment.getEndToEndId(), e.getMessage());
+            retryLater(payment, e.getMessage());
+            return;
+        }
+        switch (settlement.state()) {
+            case SETTLED -> payment.complete(clock.instant());
+            case REJECTED -> reverse(payment, settlement.rejectionReason());
+            case PROCESSING -> retryLater(payment, "Still processing at the network");
+            // The network's status view can lag behind its own duplicate check.
+            case NOT_FOUND -> {
+                if (result.duplicate()) {
+                    retryLater(payment, "Refused as a duplicate, not yet known to the network");
+                } else {
+                    reverse(payment, result.rejectionReason());
+                }
+            }
+        }
+    }
+
+    private void retryLater(PixPayment payment, String reason) {
+        Instant now = clock.instant();
+        Instant deadline = payment.getCreatedAt().plus(properties.unresolvedAfter());
+        if (payment.getUpdatedAt().isBefore(deadline) && !now.isBefore(deadline)) {
+            log.error("Pix {} still unresolved after {}, needs a manual check: {}", payment.getEndToEndId(),
+                    properties.unresolvedAfter(), reason);
+        }
+        payment.recordFailedAttempt(reason, now);
+    }
+
+    private void reverse(PixPayment payment, String reason) {
         var reversal = ledger.post(new PostCommand(LedgerTransactionType.PIX_OUT_REVERSAL,
                 "pix-reversal:" + payment.getEndToEndId(), "Pix reversal " + payment.getEndToEndId(),
                 List.of(Leg.debit(AccountType.PIX_SETTLEMENT_ACCOUNT_ID, payment.getAmount()),
                         Leg.credit(ledger.walletOf(payment.getPayerUserId()).getId(), payment.getAmount()))));
-        payment.fail(result.rejectionReason(), reversal.getId(), clock.instant());
+        payment.fail(reason, reversal.getId(), clock.instant());
         afterCommit(() -> {
             balanceCache.evict(payment.getPayerUserId());
             try {
@@ -97,8 +143,7 @@ class PixSettlementWorker {
                 log.error("Failed to release limit for reversed Pix {}: {}", payment.getEndToEndId(), e.getMessage());
             }
         });
-        log.info("Pix {} rejected ({}), amount returned to the payer", payment.getEndToEndId(),
-                result.rejectionReason());
+        log.info("Pix {} rejected ({}), amount returned to the payer", payment.getEndToEndId(), reason);
     }
 
     private static void afterCommit(Runnable action) {

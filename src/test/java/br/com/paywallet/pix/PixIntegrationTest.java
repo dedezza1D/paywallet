@@ -19,6 +19,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 import org.junit.jupiter.api.Test;
@@ -32,9 +34,11 @@ import br.com.paywallet.IntegrationTest;
 import br.com.paywallet.exception.ExternalServiceException;
 import br.com.paywallet.ledger.LedgerService;
 import br.com.paywallet.pix.PixGateway.ExternalAccount;
+import br.com.paywallet.pix.PixGateway.Settlement;
 import br.com.paywallet.pix.PixGateway.SubmitResult;
 import br.com.paywallet.user.UserDtos.UserResponse;
 import br.com.paywallet.user.UserType;
+import io.micrometer.core.instrument.MeterRegistry;
 
 class PixIntegrationTest extends IntegrationTest {
 
@@ -43,6 +47,7 @@ class PixIntegrationTest extends IntegrationTest {
             new ExternalAccount("Carol Jones", "11122233344", "60701190", "Other Bank");
 
     @Autowired LedgerService ledger;
+    @Autowired MeterRegistry meters;
 
     // Keys
 
@@ -200,6 +205,88 @@ class PixIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void aPixSettledBeforeItsAnswerWasLostCompletesWhenTheResubmissionIsRefusedAsDuplicate() throws Exception {
+        var payer = newUserWithBalance("Lost Answer Payer", "100.00");
+        Set<String> sent = lostAnswerThenDuplicate("lost@otherbank.com");
+        when(pixGateway.settlementOf(argThat(id -> id != null && sent.contains(id)))).thenReturn(Settlement.settled());
+
+        String endToEndId = sendExternal(payer, "lost@otherbank.com");
+
+        awaitStatus(payer, endToEndId, "COMPLETED");
+        assertThat(balanceOf(payer)).isEqualByComparingTo("70.00");
+        assertThat(reversalsOf(endToEndId)).isZero();
+        assertThat(ledger.reconcile().consistent()).isTrue();
+    }
+
+    @Test
+    void aDuplicateTheNetworkDoesNotKnowYetIsRetriedInsteadOfReversed() throws Exception {
+        var payer = newUserWithBalance("Lagging Status Payer", "100.00");
+        Set<String> sent = lostAnswerThenDuplicate("lagging@otherbank.com");
+        Set<String> asked = ConcurrentHashMap.newKeySet();
+        when(pixGateway.settlementOf(argThat(id -> id != null && sent.contains(id)))).thenAnswer(call ->
+                asked.add(call.getArgument(0)) ? Settlement.notFound() : Settlement.settled());
+
+        String endToEndId = sendExternal(payer, "lagging@otherbank.com");
+
+        awaitStatus(payer, endToEndId, "COMPLETED");
+        assertThat(balanceOf(payer)).isEqualByComparingTo("70.00");
+        assertThat(reversalsOf(endToEndId)).isZero();
+    }
+
+    @Test
+    void aRejectionIsNotReversedWhileTheNetworkStillProcessesThePix() throws Exception {
+        var payer = newUserWithBalance("Processing Payer", "100.00");
+        Set<String> sent = alwaysDuplicate("slow@otherbank.com");
+        Set<String> asked = ConcurrentHashMap.newKeySet();
+        when(pixGateway.settlementOf(argThat(id -> id != null && sent.contains(id)))).thenAnswer(call ->
+                asked.add(call.getArgument(0)) ? Settlement.processing() : Settlement.settled());
+
+        String endToEndId = sendExternal(payer, "slow@otherbank.com");
+
+        awaitStatus(payer, endToEndId, "COMPLETED");
+        assertThat(balanceOf(payer)).isEqualByComparingTo("70.00");
+        assertThat(reversalsOf(endToEndId)).isZero();
+    }
+
+    @Test
+    void aDuplicateOfARejectedPixIsReversedWithTheNetworkReason() throws Exception {
+        var payer = newUserWithBalance("Rejected Twice Payer", "100.00");
+        Set<String> sent = alwaysDuplicate("gone@otherbank.com");
+        when(pixGateway.settlementOf(argThat(id -> id != null && sent.contains(id))))
+                .thenReturn(Settlement.rejected("Receiving account closed"));
+
+        String endToEndId = sendExternal(payer, "gone@otherbank.com");
+
+        awaitStatus(payer, endToEndId, "FAILED");
+        mvc.perform(get("/pix/payments/{id}", endToEndId).with(as(payer)))
+                .andExpect(jsonPath("$.failureReason").value("Receiving account closed"));
+        assertThat(balanceOf(payer)).isEqualByComparingTo("100.00");
+    }
+
+    @Test
+    void aPixUnresolvedPastTheLimitStaysPendingAndIsReported() throws Exception {
+        var payer = newUserWithBalance("Stuck Payer", "100.00");
+        Set<String> sent = alwaysDuplicate("stuck@otherbank.com");
+        when(pixGateway.settlementOf(argThat(id -> id != null && sent.contains(id))))
+                .thenReturn(Settlement.processing());
+
+        String endToEndId = sendExternal(payer, "stuck@otherbank.com");
+        jdbc.update("""
+                UPDATE pix_payments SET created_at = now() - interval '1 hour', updated_at = now() - interval '1 hour'
+                 WHERE end_to_end_id = ?""", endToEndId);
+        await().atMost(ASYNC).until(() -> jdbc.queryForObject(
+                "SELECT updated_at > now() - interval '1 minute' FROM pix_payments WHERE end_to_end_id = ?",
+                Boolean.class, endToEndId));
+
+        await().atMost(ASYNC).untilAsserted(() -> assertThat(meters.get("paywallet.pix.unresolved")
+                .tag("kind", "payment").gauge().value()).isGreaterThanOrEqualTo(1));
+        mvc.perform(get("/pix/payments/{id}", endToEndId).with(as(payer)))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+        assertThat(balanceOf(payer)).isEqualByComparingTo("70.00");
+        assertThat(reversalsOf(endToEndId)).isZero();
+    }
+
+    @Test
     void networkOutageKeepsThePixPendingUntilItCanBeSubmitted() throws Exception {
         var payer = newUserWithBalance("Outage Payer", "100.00");
         when(pixGateway.lookup("later@otherbank.com")).thenReturn(Optional.of(OTHER_BANK));
@@ -309,6 +396,40 @@ class PixIntegrationTest extends IntegrationTest {
      */
     private static PixGateway.PixOrder forKey(String key) {
         return argThat(order -> order != null && key.equals(order.key()));
+    }
+
+    /** The network takes the first submission but its answer is lost; every resubmission is a duplicate. */
+    private Set<String> lostAnswerThenDuplicate(String key) {
+        when(pixGateway.lookup(key)).thenReturn(Optional.of(OTHER_BANK));
+        Set<String> sent = ConcurrentHashMap.newKeySet();
+        when(pixGateway.submit(forKey(key))).thenAnswer(call -> {
+            if (sent.add(call.<PixGateway.PixOrder>getArgument(0).endToEndId())) {
+                throw new ExternalServiceException("Read timed out", null);
+            }
+            return SubmitResult.duplicate("Duplicate endToEndId");
+        });
+        return sent;
+    }
+
+    private Set<String> alwaysDuplicate(String key) {
+        when(pixGateway.lookup(key)).thenReturn(Optional.of(OTHER_BANK));
+        Set<String> sent = ConcurrentHashMap.newKeySet();
+        when(pixGateway.submit(forKey(key))).thenAnswer(call -> {
+            sent.add(call.<PixGateway.PixOrder>getArgument(0).endToEndId());
+            return SubmitResult.duplicate("Duplicate endToEndId");
+        });
+        return sent;
+    }
+
+    private String sendExternal(UserResponse payer, String key) throws Exception {
+        return JsonPath.read(sendPix(payer, newKey(), "{\"key\": \"%s\", \"value\": 30}".formatted(key))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString(), "$.endToEndId");
+    }
+
+    private int reversalsOf(String endToEndId) {
+        return jdbc.queryForObject("SELECT count(*) FROM ledger_transactions WHERE idempotency_key = ?",
+                Integer.class, "pix-reversal:" + endToEndId);
     }
 
     private ResultActions registerKey(UserResponse user, String type, String value) throws Exception {
