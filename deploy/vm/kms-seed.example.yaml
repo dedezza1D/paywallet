@@ -1,0 +1,11 @@
+# Copy to /opt/paywallet/kms-seed.yaml, replace both values and chmod 600. Keep a copy off the VM: without this key
+# material the encrypted fields in the database and in every backup cannot be read.
+Keys:
+  Symmetric:
+    Aes:
+      - Metadata:
+          # uuidgen; the same value goes to KMS_KEY_ID in .env
+          KeyId: 00000000-0000-0000-0000-000000000000
+        BackingKeys:
+          # openssl rand -hex 32
+          - "0000000000000000000000000000000000000000000000000000000000000000"

@@ -1,0 +1,44 @@
+name: Uptime
+
+# Checks the live demo every few hours. A failed run is the alert: GitHub notifies the repository owner, so no
+# monitoring account is needed. Scheduled workflows stop after 60 days without activity in the repository.
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SITE: ${{ vars.DEMO_URL }}
+    steps:
+      - name: Web app is served
+        run: |
+          if [ -z "$SITE" ]; then
+            echo "::warning::DEMO_URL repository variable not set; nothing to check"
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 30 "$SITE/" | grep -q '<div id="root">'
+
+      # The public feed is read from MongoDB through the API.
+      - name: API and feed answer
+        if: env.SITE != ''
+        run: curl --fail --silent --show-error --max-time 30 "$SITE/api/feed" > /dev/null
+
+      - name: Certificate is not about to expire
+        if: env.SITE != ''
+        run: |
+          host=${SITE#https://}
+          host=${host%%/*}
+          end=$(openssl s_client -servername "$host" -connect "$host:443" < /dev/null 2>/dev/null \
+            | openssl x509 -noout -enddate | cut -d= -f2)
+          left=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
+          echo "Certificate expires in $left days"
+          if [ "$left" -lt 14 ]; then
+            echo "::error::certificate expires in $left days; Caddy should have renewed it"
+            exit 1
+          fi

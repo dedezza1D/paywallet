@@ -551,9 +551,19 @@ tokens issued by the others, and tags the images by content so running it again 
 build. Remove everything with `kind delete cluster --name paywallet`.
 
 The *Container and chart* workflow lints the chart and validates the rendered manifests against the Kubernetes
-schemas, builds both images and fails on fixable critical vulnerabilities (Trivy), and deploys them to a kind cluster.
-On `main`, the images are published to `ghcr.io/dedezza1d/paywallet` and `ghcr.io/dedezza1d/paywallet-web`,
-tagged with the commit.
+schemas, builds both images for amd64 and arm64 on native runners and fails on fixable critical vulnerabilities
+(Trivy), and deploys them to a kind cluster. On `main`, the images are published to `ghcr.io/dedezza1d/paywallet` and
+`ghcr.io/dedezza1d/paywallet-web` under one multi-architecture tag per commit.
+
+## Demo on a single VM
+
+`deploy/vm` runs the whole stack on one VM with Docker Compose, sized for a free arm64 instance with 6 GB. Caddy is
+the only published service and gets the HTTPS certificate for the demo's domain. A KMS emulator keeps the master key
+from a seed file outside the repository, so a restart never orphans the encrypted fields; KYC documents go to an
+S3-compatible bucket; the external authorizer and notifier are replaced by a stub that always approves; and a nightly
+job uploads encrypted Postgres and MongoDB dumps to another bucket. The *Deploy demo* workflow rolls out a commit of
+`main` over SSH with a key that can only run the deploy script, and *Uptime* checks the site every three hours. Setup,
+deploy and restore steps are in [`deploy/vm/README.md`](deploy/vm/README.md).
 
 ## API
 

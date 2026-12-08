@@ -1,0 +1,38 @@
+name: Deploy demo
+
+# Started by hand with the commit to roll out. The SSH key can only run deploy.sh on the VM (forced command in its
+# authorized_keys entry), which accepts nothing but a commit on main.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: First 12 characters of a commit on main
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: deploy-demo
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Deploy over SSH
+        env:
+          TAG: ${{ inputs.tag }}
+          SSH_KEY: ${{ secrets.DEMO_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.DEMO_SSH_KNOWN_HOSTS }}
+          SSH_TARGET: ${{ secrets.DEMO_SSH_TARGET }}
+        run: |
+          if [[ ! "$TAG" =~ ^[0-9a-f]{12}$ ]]; then
+            echo "::error::tag must be the first 12 characters of a commit"
+            exit 1
+          fi
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "$SSH_TARGET" "$TAG"

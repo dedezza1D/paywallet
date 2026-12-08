@@ -1,0 +1,225 @@
+# Live demo on a single VM (see README.md in this folder). Only Caddy is published; Docker publishes ports past the
+# host firewall, so every other service stays on the Compose network or on the loopback address.
+name: paywallet-demo
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: paywallet
+      POSTGRES_USER: paywallet
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paywallet"]
+      interval: 5s
+      retries: 10
+    mem_limit: 384m
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "96mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+    mem_limit: 128m
+
+  mongo:
+    image: mongo:7.0
+    restart: unless-stopped
+    # Without a cap the WiredTiger cache takes half of the host's memory, not of the container's.
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
+    volumes:
+      - mongodata:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      retries: 10
+    mem_limit: 512m
+
+  kafka:
+    image: apache/kafka:4.0.0
+    restart: unless-stopped
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:29092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms384m -Xmx384m
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:29092 > /dev/null"]
+      interval: 10s
+      retries: 12
+    mem_limit: 768m
+
+  # KMS emulator whose master key comes from a seed file kept outside the repository: the same key material
+  # decrypts the data keys stored in Postgres even if the emulator's own data is lost.
+  kms:
+    image: nsmithuk/local-kms:3.12.0
+    restart: unless-stopped
+    environment:
+      # Part of every key ARN, and so of every ciphertext: never change them once data exists.
+      KMS_REGION: us-east-1
+      KMS_ACCOUNT_ID: "111122223333"
+    volumes:
+      - ${KMS_SEED_FILE:?}:/init/seed.yaml:ro
+      - kmsdata:/data
+    mem_limit: 64m
+
+  # Stands in for the external authorizer and notifier, whose public mock denies about half of the requests.
+  partners:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    command: ["caddy", "respond", "--listen", ":8090", "--header", "Content-Type: application/json",
+              "--body", '{"status":"success","data":{"authorization":true}}']
+    mem_limit: 64m
+
+  app:
+    image: ghcr.io/dedezza1d/paywallet:${TAG:?}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mongo:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kms:
+        condition: service_started
+      partners:
+        condition: service_started
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/paywallet
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_POOL_SIZE: "10"
+      REDIS_HOST: redis
+      MONGO_URI: mongodb://mongo:27017/paywallet
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      KMS_ENDPOINT: http://kms:8080
+      KMS_REGION: us-east-1
+      KMS_CREATE_MASTER_KEY: "false"
+      # The key id, not an alias: the emulator documents aliases only for seeding.
+      KMS_MASTER_KEY_ALIAS: ${KMS_KEY_ID:?}
+      S3_ENDPOINT: ${S3_ENDPOINT:?}
+      S3_REGION: auto
+      S3_BUCKET: ${S3_BUCKET:?}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:?}
+      S3_CREATE_BUCKET: "false"
+      # R2 rejects the CRC32 checksums the AWS SDK adds to every upload by default.
+      AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
+      AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+      JWT_ISSUER: https://${SITE_ADDRESS:?}
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?}
+      AUTH_CODE_PEPPER: ${AUTH_CODE_PEPPER:?}
+      VOUCHER_KEY: ${VOUCHER_KEY:?}
+      PIX_WEBHOOK_SECRET: ${PIX_WEBHOOK_SECRET:?}
+      CARD_WEBHOOK_SECRET: ${CARD_WEBHOOK_SECRET:?}
+      PAYMENT_LINK_BASE_URL: https://${SITE_ADDRESS}/pay/
+      API_SERVER_URL: /api
+      FORWARD_HEADERS_STRATEGY: native
+      AUTHORIZER_URL: http://partners:8090/authorize
+      NOTIFIER_URL: http://partners:8090/notify
+      # Demo money: users add test funds to their own wallet.
+      ALLOW_SELF_DEPOSIT: "true"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      MAIL_FROM: PayWallet demo <no-reply@${SITE_ADDRESS}>
+      OTLP_TRACING_EXPORT_ENABLED: ${TRACING_ENABLED:-false}
+      OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
+      TRACING_SAMPLING_PROBABILITY: "0.2"
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+    mem_limit: 1g
+
+  caddy:
+    image: ghcr.io/dedezza1d/paywallet-web:${TAG:?}
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+      CADDY_GLOBAL_OPTIONS: ""
+      API_UPSTREAM: app:8080
+    volumes:
+      - caddydata:/data
+      - caddyconfig:/config
+    ports:
+      - "80:80"
+      - "443:443"
+    mem_limit: 128m
+
+  # Mail never leaves the VM; the inbox is reached through an SSH tunnel to the loopback port.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    restart: unless-stopped
+    environment:
+      MP_MAX_MESSAGES: "2000"
+    ports:
+      - "127.0.0.1:8025:8025"
+    mem_limit: 64m
+
+  tempo:
+    image: grafana/tempo:2.8.0
+    profiles: [observability]
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo.yml"]
+    volumes:
+      - ../../observability/tempo/tempo.yml:/etc/tempo.yml:ro
+    mem_limit: 384m
+
+  prometheus:
+    image: prom/prometheus:v3.4.0
+    profiles: [observability]
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --enable-feature=exemplar-storage
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ../../observability/prometheus:/etc/prometheus:ro
+      - promdata:/prometheus
+    mem_limit: 384m
+
+  grafana:
+    image: grafana/grafana:12.0.2
+    profiles: [observability]
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+      - tempo
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+    volumes:
+      - ../../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    mem_limit: 384m
+
+volumes:
+  pgdata:
+  redisdata:
+  mongodata:
+  kafkadata:
+  kmsdata:
+  caddydata:
+  caddyconfig:
+  promdata:
