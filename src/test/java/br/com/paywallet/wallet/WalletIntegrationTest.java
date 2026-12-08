@@ -279,7 +279,7 @@ class WalletIntegrationTest extends IntegrationTest {
                 .content(body));
     }
 
-    private static List<String> runConcurrently(int times, Callable<String> task) throws Exception {
+    static List<String> runConcurrently(int times, Callable<String> task) throws Exception {
         try (var pool = Executors.newFixedThreadPool(times)) {
             var futures = pool.invokeAll(IntStream.range(0, times).mapToObj(i -> task).toList());
             var results = new ArrayList<String>();
