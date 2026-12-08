@@ -72,10 +72,20 @@ public class AccountClosureService {
                 SELECT (SELECT count(*) FROM pix_payments WHERE payer_user_id = ? AND status = 'PENDING')
                      + (SELECT count(*) FROM bill_payments WHERE payer_user_id = ? AND status = 'PENDING')
                      + (SELECT count(*) FROM marketplace_orders WHERE user_id = ? AND status = 'PENDING')
+                     + (SELECT count(*) FROM pix_returns WHERE requested_by = ? AND status = 'PENDING')
                      + (SELECT count(*) FROM card_authorizations a JOIN cards c ON c.id = a.card_id
                          WHERE c.user_id = ? AND a.status = 'APPROVED')
-                """, userId, userId, userId, userId) > 0) {
+                """, userId, userId, userId, userId, userId) > 0) {
             blockers.add("Wait for your pending payments and card purchases to settle");
+        }
+        if (count("""
+                SELECT (SELECT count(*) FROM card_disputes d JOIN card_authorizations a ON a.id = d.authorization_id
+                          JOIN cards c ON c.id = a.card_id
+                         WHERE c.user_id = ? AND d.status = 'OPEN')
+                     + (SELECT count(*) FROM pix_fraud_claims
+                         WHERE (claimant_user_id = ? OR receiver_user_id = ?) AND status = 'OPEN')
+                """, userId, userId, userId) > 0) {
+            blockers.add("Wait for your card disputes and Pix fraud claims to be resolved");
         }
         if (count("SELECT count(*) FROM charges WHERE merchant_id = ? AND status = 'PENDING'", userId) > 0) {
             blockers.add("Cancel your open charges");
@@ -92,6 +102,8 @@ public class AccountClosureService {
         if (user.isTotpEnabled() && !mfa.verifySecondFactor(user, code)) {
             throw new BusinessException("Invalid two-factor code");
         }
+        // Held until commit: a credit in progress finishes first, and a transfer arriving later sees the account closed.
+        ledger.lockWalletOf(userId);
         var blockers = blockers(userId);
         if (!blockers.isEmpty()) {
             throw new BusinessException("The account cannot be closed yet: " + String.join("; ", blockers));

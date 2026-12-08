@@ -2,9 +2,12 @@ package br.com.paywallet.pix;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.startsWith;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -13,6 +16,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -23,6 +27,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.jayway.jsonpath.JsonPath;
 
 import br.com.paywallet.IntegrationTest;
+import br.com.paywallet.exception.ExternalServiceException;
 import br.com.paywallet.user.UserDtos.UserResponse;
 import br.com.paywallet.user.UserType;
 
@@ -151,6 +156,40 @@ class PixReturnIntegrationTest extends IntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"x\"}"))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.detail").value(startsWith("Claims on Pix sent to other institutions")));
+    }
+
+    @Test
+    void aPendingReturnBlocksTheClosureUntilItSettles() throws Exception {
+        var receiver = newUser(UserType.COMMON, "Returning Receiver");
+        registerKey(receiver, receiver.email());
+        String e2e = receiveExternal(receiver, "40.00");
+        doThrow(new ExternalServiceException("PSP unavailable", null))
+                .when(pixGateway).submitReturn(argThat(o -> o != null && e2e.equals(o.originalEndToEndId())));
+        returnPix(receiver, e2e, "", newKey()).andExpect(status().isAccepted());
+
+        mvc.perform(get("/auth/account/closure").with(as(receiver)))
+                .andExpect(jsonPath("$.blockers",
+                        contains("Wait for your pending payments and card purchases to settle")));
+
+        doReturn(PixGateway.SubmitResult.ok()).when(pixGateway).submitReturn(any());
+        awaitReturnStatus(receiver, e2e, "COMPLETED");
+        mvc.perform(get("/auth/account/closure").with(as(receiver))).andExpect(jsonPath("$.closable").value(true));
+    }
+
+    @Test
+    void anOpenFraudClaimBlocksTheClosureOfBothSides() throws Exception {
+        var payer = newUserWithBalance("Claiming Payer", "60.00");
+        var receiver = newUser(UserType.COMMON, "Claimed Receiver");
+        String e2e = sendInternal(payer, receiver, "60.00");
+        mvc.perform(post("/pix/payments/{id}/fraud-claims", e2e).with(as(payer))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"description\":\"Never delivered\"}"))
+                .andExpect(status().isCreated());
+
+        for (var side : List.of(payer, receiver)) {
+            mvc.perform(get("/auth/account/closure").with(as(side)))
+                    .andExpect(jsonPath("$.blockers",
+                            contains("Wait for your card disputes and Pix fraud claims to be resolved")));
+        }
     }
 
     private String sendInternal(UserResponse payer, UserResponse receiver, String value) throws Exception {

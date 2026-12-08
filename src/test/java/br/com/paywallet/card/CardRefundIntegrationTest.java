@@ -1,6 +1,7 @@
 package br.com.paywallet.card;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -24,12 +25,14 @@ import com.jayway.jsonpath.JsonPath;
 import br.com.paywallet.IntegrationTest;
 import br.com.paywallet.external.HmacSignatures;
 import br.com.paywallet.user.UserDtos.UserResponse;
+import io.micrometer.core.instrument.MeterRegistry;
 
 class CardRefundIntegrationTest extends IntegrationTest {
 
     private static final LocalDate TODAY = LocalDate.now(ZoneId.of("America/Sao_Paulo"));
 
     @Autowired CardStatementService statements;
+    @Autowired MeterRegistry meters;
 
     @Test
     void debitRefundsAndWonDisputesReturnMoneyToTheWallet() throws Exception {
@@ -103,6 +106,39 @@ class CardRefundIntegrationTest extends IntegrationTest {
         String otherCard = issue(other, "{\"type\":\"DEBIT\"}");
         String cleared = purchase(cardId, "5.00");
         dispute(other, otherCard, cleared).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void anOpenDisputeBlocksTheClosure() throws Exception {
+        var holder = newUserWithBalance("Disputing Holder", "30.00");
+        String cardId = issue(holder, "{\"type\":\"DEBIT\"}");
+        String auth = purchase(cardId, "30.00");
+        dispute(holder, cardId, auth).andExpect(status().isCreated());
+
+        mvc.perform(get("/auth/account/closure").with(as(holder)))
+                .andExpect(jsonPath("$.closable").value(false))
+                .andExpect(jsonPath("$.blockers",
+                        contains("Wait for your card disputes and Pix fraud claims to be resolved")));
+    }
+
+    @Test
+    void aRefundAfterTheAccountClosedIsReportedToOperations() throws Exception {
+        var holder = newUserWithBalance("Departed Holder", "30.00");
+        String cardId = issue(holder, "{\"type\":\"DEBIT\"}");
+        String auth = purchase(cardId, "30.00");
+        mvc.perform(post("/auth/account/closure").with(as(holder)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"password\":\"%s\"}".formatted(PASSWORD))).andExpect(status().isNoContent());
+        double before = closedWithBalance();
+
+        webhook("refunds", "{\"refundId\":\"ref-%s\",\"authorizationId\":\"%s\",\"amount\":30.00}"
+                .formatted(UUID.randomUUID(), auth)).andExpect(status().isOk());
+
+        assertThat(balanceOf(holder)).isEqualByComparingTo("30.00");
+        assertThat(closedWithBalance() - before).isEqualTo(1);
+    }
+
+    private double closedWithBalance() {
+        return meters.find("paywallet.accounts.closed.with.balance").gauge().value();
     }
 
     private String issue(UserResponse holder, String body) throws Exception {

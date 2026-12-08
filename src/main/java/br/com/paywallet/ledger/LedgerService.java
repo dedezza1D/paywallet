@@ -12,6 +12,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -79,6 +80,12 @@ public class LedgerService {
     public Account walletOf(Long userId) {
         return accounts.findByOwnerIdAndType(userId, AccountType.USER_WALLET)
                 .orElseThrow(() -> new NotFoundException("Wallet of user %d not found".formatted(userId)));
+    }
+
+    /** Locks the user's wallet until the caller's transaction ends. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Account lockWalletOf(Long userId) {
+        return lock(walletOf(userId).getId());
     }
 
     /**

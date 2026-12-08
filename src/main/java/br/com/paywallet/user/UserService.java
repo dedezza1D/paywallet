@@ -97,6 +97,11 @@ public class UserService {
         return repository.findById(id).orElseThrow(() -> NotFoundException.user(id));
     }
 
+    /** Reads the row, so it sees a closure committed after the user was loaded. */
+    public boolean isClosed(Long id) {
+        return repository.isClosed(id);
+    }
+
     @Transactional(readOnly = true)
     public UserResponse findById(Long id) {
         return UserResponse.from(get(id));
