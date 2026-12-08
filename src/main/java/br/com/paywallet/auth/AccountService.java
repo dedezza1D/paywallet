@@ -18,6 +18,7 @@ import br.com.paywallet.auth.AccountCodes.Purpose;
 import br.com.paywallet.exception.BusinessException;
 import br.com.paywallet.external.EmailSender;
 import br.com.paywallet.user.PasswordPolicy;
+import br.com.paywallet.user.SignupOnExistingAccountEvent;
 import br.com.paywallet.user.User;
 import br.com.paywallet.user.UserRegisteredEvent;
 import br.com.paywallet.user.UserRepository;
@@ -61,6 +62,27 @@ public class AccountService {
         users.findById(event.userId()).ifPresent(this::sendVerificationCode);
     }
 
+    @TransactionalEventListener
+    public void onSignupWithExistingAccount(SignupOnExistingAccountEvent event) {
+        users.findById(event.userId()).filter(user -> allowSend(user.getEmail(), "SIGNUP_NOTICE")).ifPresent(user -> {
+            if (event.emailMatched()) {
+                deliver(user.getEmail(), "Sign-up attempt with your PayWallet email", """
+                        Someone tried to open a PayWallet account with this email, which already has one.
+
+                        If it was you, sign in or reset your password. If not, ignore this email: nothing changed in
+                        your account.
+                        """);
+            } else {
+                deliver(user.getEmail(), "Sign-up attempt with your PayWallet document", """
+                        Someone tried to open a PayWallet account with your CPF or CNPJ and a different email. No new
+                        account was created and nothing changed in yours.
+
+                        If it was not you, contact support.
+                        """);
+            }
+        });
+    }
+
     public void resendVerificationCode(String rawEmail) {
         users.findByEmail(normalize(rawEmail)).filter(u -> !u.isEmailVerified()).ifPresent(this::sendVerificationCode);
     }
@@ -79,7 +101,7 @@ public class AccountService {
 
     public void forgotPassword(String rawEmail) {
         users.findByEmail(normalize(rawEmail)).ifPresent(user -> {
-            if (allowSend(user.getEmail(), Purpose.PASSWORD_RESET)) {
+            if (allowSend(user.getEmail(), Purpose.PASSWORD_RESET.name())) {
                 String code = codes.issue(user.getId(), Purpose.PASSWORD_RESET);
                 deliver(user.getEmail(), "Reset your PayWallet password", """
                         Your password reset code is %s. It expires in %d minutes.
@@ -123,7 +145,7 @@ public class AccountService {
     }
 
     private void sendVerificationCode(User user) {
-        if (!allowSend(user.getEmail(), Purpose.EMAIL_VERIFICATION)) {
+        if (!allowSend(user.getEmail(), Purpose.EMAIL_VERIFICATION.name())) {
             return;
         }
         String code = codes.issue(user.getId(), Purpose.EMAIL_VERIFICATION);
@@ -133,7 +155,7 @@ public class AccountService {
     }
 
     /** A cooldown between codes of the same purpose plus an hourly cap per address. Fails open if Redis is down. */
-    private boolean allowSend(String address, Purpose purpose) {
+    private boolean allowSend(String address, String purpose) {
         try {
             String cooldown = "codes:cooldown:" + purpose + ":" + address;
             if (!Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(cooldown, "1", props.resendCooldown()))) {

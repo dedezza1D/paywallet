@@ -49,7 +49,8 @@ experience end to end.
   password, signs out every session (all refresh tokens) and sends a notice. Logged-in users change it with
   `POST /auth/password/change`, which requires the current password. Endpoints that take an email answer the same
   whether or not the account exists, and codes go out at most once a minute per purpose and 5 times an hour per
-  address.
+  address. Sign-up does too: it answers 202 whether or not the email or document is taken, and in that case the
+  owner of the existing account gets a notice instead of a code.
 - **Password policy**: 12 to 72 characters (BCrypt reads 72 bytes), not containing the email name or the document;
   length beats composition rules.
 - **Transaction PIN**: every endpoint that moves money out (transfers, Pix and Pix returns, charge payments and
@@ -558,7 +559,7 @@ application runs directly.
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| POST | `/users` | public | Sign up (also opens the ledger wallet) |
+| POST | `/users` | public | Sign up and open the ledger wallet; 202 even if the email or document is taken |
 | POST | `/auth/login` | public | Email and password to access and refresh tokens |
 | POST | `/auth/refresh` | public | Rotates the refresh token and issues a new access token |
 | POST | `/auth/logout` | public | Revokes the refresh token's session |

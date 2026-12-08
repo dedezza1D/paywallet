@@ -41,6 +41,37 @@ public class UserService {
 
     @Transactional
     public UserResponse create(CreateUserRequest req) {
+        var email = validate(req);
+        String documentIndex = cipher.blindIndex(req.document());
+        if (repository.existsByDocumentIndex(documentIndex)) {
+            throw new BusinessException("Document already registered");
+        }
+        if (repository.existsByEmail(email)) {
+            throw new BusinessException("Email already registered");
+        }
+        return UserResponse.from(persist(req, email, documentIndex, passwordEncoder.encode(req.password())));
+    }
+
+    /**
+     * Public sign-up. It answers the same whether or not the email or the document is taken, so it cannot be used to
+     * find out who is a customer; the owner of the existing account is told by email instead.
+     */
+    @Transactional
+    public void register(CreateUserRequest req) {
+        var email = validate(req);
+        String documentIndex = cipher.blindIndex(req.document());
+        // Hashed on both paths, so the response time does not give the answer away.
+        String passwordHash = passwordEncoder.encode(req.password());
+        var byEmail = repository.findByEmail(email);
+        var existing = byEmail.or(() -> repository.findByDocumentIndex(documentIndex));
+        if (existing.isPresent()) {
+            events.publishEvent(new SignupOnExistingAccountEvent(existing.get().getId(), byEmail.isPresent()));
+            return;
+        }
+        persist(req, email, documentIndex, passwordHash);
+    }
+
+    private static String validate(CreateUserRequest req) {
         if (req.type() == UserType.COMMON && !Documents.isValidCpf(req.document())) {
             throw new BusinessException("Individual users must register with a valid CPF");
         }
@@ -49,20 +80,16 @@ public class UserService {
         }
         var email = req.email().toLowerCase();
         PasswordPolicy.check(req.password(), email, req.document());
-        String documentIndex = cipher.blindIndex(req.document());
-        if (repository.existsByDocumentIndex(documentIndex)) {
-            throw new BusinessException("Document already registered");
-        }
-        if (repository.existsByEmail(email)) {
-            throw new BusinessException("Email already registered");
-        }
-        var newUser = new User(req.fullName(), req.document(), documentIndex, email,
-                passwordEncoder.encode(req.password()), req.type());
+        return email;
+    }
+
+    private User persist(CreateUserRequest req, String email, String documentIndex, String passwordHash) {
+        var newUser = new User(req.fullName(), req.document(), documentIndex, email, passwordHash, req.type());
         newUser.acceptTerms(termsVersion, clock.instant());
         var user = repository.save(newUser);
         ledger.openUserWallet(user.getId());
         events.publishEvent(new UserRegisteredEvent(user.getId(), user.getEmail()));
-        return UserResponse.from(user);
+        return user;
     }
 
     @Transactional(readOnly = true)

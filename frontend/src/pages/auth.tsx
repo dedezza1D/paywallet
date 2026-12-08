@@ -225,7 +225,9 @@ export function VerifyEmailPage() {
   const [code, setCode] = useState('')
   const [error, setError] = useState<string>()
   const [notice, setNotice] = useState<string | undefined>(
-    params.get('new') ? 'Account created. We sent a 6-digit code to your email.' : undefined,
+    params.get('new')
+      ? 'Check your email: we sent a 6-digit code to confirm it. If it already had an account, we sent a notice instead.'
+      : undefined,
   )
   const [busy, setBusy] = useState(false)
 

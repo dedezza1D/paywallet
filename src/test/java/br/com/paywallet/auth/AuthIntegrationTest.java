@@ -233,7 +233,7 @@ class AuthIntegrationTest extends IntegrationTest {
                         {"fullName": "Newcomer", "document": "%s", "email": "%s",
                          "password": "password1234", "type": "COMMON", "acceptedTerms": true}
                         """.formatted(randomCpf(), email)))
-                .andExpect(status().isCreated());
+                .andExpect(status().isAccepted());
         assertThat(jdbc.queryForMap("SELECT terms_version, terms_accepted_at FROM users WHERE email = ?", email))
                 .doesNotContainValue(null);
 
