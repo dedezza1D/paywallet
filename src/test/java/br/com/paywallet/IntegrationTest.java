@@ -20,6 +20,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.testcontainers.containers.GenericContainer;
@@ -37,6 +38,7 @@ import br.com.paywallet.credit.CreditBureau;
 import br.com.paywallet.external.AuthorizationClient;
 import br.com.paywallet.external.EmailSender;
 import br.com.paywallet.external.NotificationClient;
+import br.com.paywallet.hotdata.IdempotencyGuard;
 import br.com.paywallet.marketplace.MarketplaceProvider;
 import br.com.paywallet.pix.PixGateway;
 import br.com.paywallet.user.UserDtos.CreateUserRequest;
@@ -113,6 +115,7 @@ public abstract class IntegrationTest {
     @MockitoBean protected CardProcessor cardProcessor;
     @MockitoBean protected MarketplaceProvider marketplaceProvider;
     @MockitoBean protected EmailSender emailSender;
+    @MockitoSpyBean protected IdempotencyGuard idempotencyGuard;
 
     @Autowired protected MockMvc mvc;
     @Autowired protected UserService userService;
