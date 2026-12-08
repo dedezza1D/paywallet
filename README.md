@@ -71,6 +71,11 @@ experience end to end.
 Configure `JWT_PRIVATE_KEY` (RSA PKCS#8 PEM) outside development. Without it an ephemeral key is generated at
 startup, so tokens die on restart and do not work across instances.
 
+To rotate the key without signing anyone out, first add the new public key to `JWT_ACCEPTED_PUBLIC_KEYS` and deploy.
+Then move the new key to `JWT_PRIVATE_KEY`, set `JWT_ACCEPTED_PUBLIC_KEYS` to the old public key
+(`openssl pkey -in old.pem -pubout`), and clear it after one access token lifetime (15 minutes). Refresh tokens are
+opaque and are not affected.
+
 ## Data layer
 
 ### Ledger (PostgreSQL): the source of truth for money

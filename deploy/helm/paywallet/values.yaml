@@ -95,6 +95,7 @@ existingSecret: ""
 secrets: {}
   # DB_PASSWORD:
   # JWT_PRIVATE_KEY:
+  # JWT_ACCEPTED_PUBLIC_KEYS:
   # PIX_WEBHOOK_SECRET:
   # CARD_WEBHOOK_SECRET:
   # VOUCHER_KEY:

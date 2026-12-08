@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.nimbusds.jose.jwk.JWKSet;
-import com.nimbusds.jose.jwk.RSAKey;
 
 import br.com.paywallet.auth.AuthDtos.ChangePasswordRequest;
 import br.com.paywallet.auth.AuthDtos.DisableMfaRequest;
@@ -42,12 +41,12 @@ public class AuthController {
     private final Map<String, Object> publicJwks;
 
     public AuthController(AuthService auth, AccountService accounts, MfaService mfa, TransactionPinService pins,
-                          RSAKey jwtSigningKey) {
+                          JWKSet jwtVerificationKeys) {
         this.auth = auth;
         this.accounts = accounts;
         this.mfa = mfa;
         this.pins = pins;
-        this.publicJwks = new JWKSet(jwtSigningKey.toPublicJWK()).toJSONObject();
+        this.publicJwks = jwtVerificationKeys.toPublicJWKSet().toJSONObject();
     }
 
     /** Session tokens, or {@code mfaRequired} with a token to finish at {@code /auth/login/mfa}. */

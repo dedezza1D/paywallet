@@ -8,8 +8,11 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.InvalidKeySpecException;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.RSAPublicKeySpec;
+import java.security.spec.X509EncodedKeySpec;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,6 +30,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.util.StringUtils;
 
 import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.jwk.JWK;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
@@ -39,16 +43,25 @@ import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 public class JwtConfig {
 
     private static final Logger log = LoggerFactory.getLogger(JwtConfig.class);
+    private static final Pattern PUBLIC_KEY_PEM =
+            Pattern.compile("-----BEGIN PUBLIC KEY-----([^-]+)-----END PUBLIC KEY-----");
 
     @Bean
     RSAKey jwtSigningKey(SecurityProperties props) {
         String pem = props.jwt().privateKey();
-        RSAKey key = StringUtils.hasText(pem) ? fromPem(pem) : generate();
-        try {
-            return new RSAKey.Builder(key).keyID(key.computeThumbprint().toString()).build();
-        } catch (JOSEException e) {
-            throw new IllegalStateException("Could not compute the JWT key id", e);
-        }
+        return withThumbprintId(StringUtils.hasText(pem) ? fromPem(pem) : generate());
+    }
+
+    /**
+     * The signing key plus the accepted public keys, selected by the token's kid. Accepting the next key before
+     * signing with it, and the previous one until its tokens expire, lets instances rotate one at a time.
+     */
+    @Bean
+    JWKSet jwtVerificationKeys(RSAKey jwtSigningKey, SecurityProperties props) {
+        var keys = new ArrayList<JWK>();
+        keys.add(jwtSigningKey.toPublicJWK());
+        keys.addAll(acceptedPublicKeys(props.jwt().acceptedPublicKeys()));
+        return new JWKSet(keys);
     }
 
     @Bean
@@ -58,15 +71,46 @@ public class JwtConfig {
 
     /** Validates signature (RS256 only), expiry, issuer and audience. */
     @Bean
-    JwtDecoder jwtDecoder(RSAKey jwtSigningKey, SecurityProperties props) throws JOSEException {
-        var decoder = NimbusJwtDecoder.withPublicKey(jwtSigningKey.toRSAPublicKey())
-                .signatureAlgorithm(SignatureAlgorithm.RS256)
+    JwtDecoder jwtDecoder(JWKSet jwtVerificationKeys, SecurityProperties props) {
+        var decoder = NimbusJwtDecoder.withJwkSource(new ImmutableJWKSet<>(jwtVerificationKeys))
+                .jwsAlgorithm(SignatureAlgorithm.RS256)
                 .build();
         String audience = props.jwt().audience();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(props.jwt().issuer()),
                 new JwtClaimValidator<List<String>>(JwtClaimNames.AUD, aud -> aud != null && aud.contains(audience))));
         return decoder;
+    }
+
+    private static RSAKey withThumbprintId(RSAKey key) {
+        try {
+            return new RSAKey.Builder(key).keyID(key.computeThumbprint().toString()).build();
+        } catch (JOSEException e) {
+            throw new IllegalStateException("Could not compute the JWT key id", e);
+        }
+    }
+
+    private static List<RSAKey> acceptedPublicKeys(String pems) {
+        if (!StringUtils.hasText(pems)) {
+            return List.of();
+        }
+        var keys = new ArrayList<RSAKey>();
+        var matcher = PUBLIC_KEY_PEM.matcher(pems);
+        try {
+            var factory = KeyFactory.getInstance("RSA");
+            while (matcher.find()) {
+                byte[] der = Base64.getDecoder().decode(matcher.group(1).replaceAll("\\s", ""));
+                var publicKey = (RSAPublicKey) factory.generatePublic(new X509EncodedKeySpec(der));
+                keys.add(withThumbprintId(new RSAKey.Builder(publicKey).build()));
+            }
+        } catch (NoSuchAlgorithmException | InvalidKeySpecException | IllegalArgumentException | ClassCastException e) {
+            throw new IllegalStateException("Invalid app.security.jwt.accepted-public-keys: expected RSA public key PEMs",
+                    e);
+        }
+        if (keys.isEmpty()) {
+            throw new IllegalStateException("Invalid app.security.jwt.accepted-public-keys: expected RSA public key PEMs");
+        }
+        return keys;
     }
 
     private static RSAKey fromPem(String pem) {
