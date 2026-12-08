@@ -9,6 +9,7 @@ The whole stack on one VM with Docker Compose. Sized for an Oracle Cloud Always 
                                                                    ├──▶ R2 bucket (KYC documents)
                                                                    └──▶ stub authorizer and notifier
  nightly: pg_dump + mongodump ──age──▶ R2 backup bucket
+ nightly: reset.sh wipes the data stores; the app seeds the demo contacts again
 ```
 
 Only ports 80 and 443 are published. Mailpit and Grafana listen on the VM's loopback address and are reached through
@@ -72,6 +73,20 @@ sudo cp /opt/paywallet/repo/deploy/vm/systemd/paywallet-backup.* /etc/systemd/sy
 sudo systemctl daemon-reload && sudo systemctl enable --now paywallet-backup.timer
 sudo systemctl start paywallet-backup.service && journalctl -u paywallet-backup -n 20
 ```
+
+**Nightly reset.** Anyone can open a throwaway account from the sign-in page (`DEMO_ENABLED`), so the data is wiped
+every night at 04:00, after the backup, and the app seeds the demo contacts again on start. The script also replaces
+`JWT_PRIVATE_KEY` in `.env`: user ids start over after a wipe, and a token signed with the old key would belong to
+whoever gets its id next. That key changing every night is expected; the copy in the password manager is not needed
+for it.
+
+```bash
+sudo cp /opt/paywallet/repo/deploy/vm/systemd/paywallet-reset.* /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now paywallet-reset.timer
+```
+
+To wipe right away, `sudo systemctl start paywallet-reset.service`. The API is down for a minute or two while the
+data stores start again.
 
 ## Deploying
 

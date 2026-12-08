@@ -79,6 +79,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/auth/email/verify", "/auth/email/verification-code",
                                 "/auth/password/forgot", "/auth/password/reset", "/auth/login/mfa").permitAll()
                         .requestMatchers(HttpMethod.GET, "/.well-known/jwks.json", "/feed", "/pay/*").permitAll()
+                        // Only mapped when the demo is enabled; elsewhere it answers 404.
+                        .requestMatchers("/auth/demo").permitAll()
                         // Actuator lives on the management port, which is not exposed publicly.
                         .requestMatchers("/actuator/health/**", "/actuator/prometheus").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()

@@ -2,7 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createContext, type ReactNode, use, useCallback, useEffect, useMemo, useState } from 'react'
 import { request } from '../api/client'
 import * as session from '../api/session'
-import type { MfaChallenge, TokenResponse, User } from '../api/types'
+import type { DemoSession, MfaChallenge, TokenResponse, User } from '../api/types'
 
 type Status = 'loading' | 'signedIn' | 'signedOut'
 
@@ -12,6 +12,7 @@ type Auth = {
   /** @returns the second-factor challenge when the account has 2FA, otherwise nothing (signed in) */
   login: (email: string, password: string) => Promise<MfaChallenge | undefined>
   completeMfa: (mfaToken: string, code: string) => Promise<void>
+  startDemo: () => Promise<void>
   logout: () => Promise<void>
 }
 
@@ -75,6 +76,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('signedIn')
   }, [])
 
+  const startDemo = useCallback(async () => {
+    const demo = await request<DemoSession>('/auth/demo', {
+      method: 'POST',
+      auth: false,
+      headers: { 'X-Device-Id': session.deviceId() },
+    })
+    session.startDemo(demo)
+    setStatus('signedIn')
+  }, [])
+
   const logout = useCallback(async () => {
     const refreshToken = session.refreshToken()
     if (refreshToken) {
@@ -84,8 +95,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<Auth>(
-    () => ({ status, user: me.data, login, completeMfa, logout }),
-    [status, me.data, login, completeMfa, logout],
+    () => ({ status, user: me.data, login, completeMfa, startDemo, logout }),
+    [status, me.data, login, completeMfa, startDemo, logout],
   )
   return <AuthContext value={value}>{children}</AuthContext>
 }

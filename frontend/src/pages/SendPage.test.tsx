@@ -23,11 +23,13 @@ beforeAll(() => {
 
 let keys: string[]
 let failNext: boolean
+let demoInfo: unknown
 
 beforeEach(() => {
   window.sessionStorage.clear()
   keys = []
   failNext = false
+  demoInfo = undefined
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/transfer')) {
       keys.push(new Headers(init?.headers).get('Idempotency-Key') ?? '')
@@ -38,6 +40,7 @@ beforeEach(() => {
       return json({ transactionId: `tx-${keys.length}`, payer: 1, payee: 42, value: 10, createdAt: new Date().toISOString() }, 201)
     }
     if (url.includes('/limits')) return json({ dailyLimit: 5000, usedToday: 0, remainingToday: 5000 })
+    if (url.endsWith('/auth/demo')) return demoInfo ? json(demoInfo) : new Response(null, { status: 404 })
     return json({})
   }))
 })
@@ -108,4 +111,13 @@ it('sends a changed transfer with a new key', async () => {
 
   await screen.findByText('Transfer sent')
   expect(keys[1]).not.toBe(keys[0])
+})
+
+it('offers the demo contacts as recipients', async () => {
+  demoInfo = { initialBalance: 1000, contacts: [{ id: 7, name: 'Bia Moreira', pixKey: 'bia@contacts.demo.invalid' }] }
+  const user = renderPage()
+
+  await user.click(await screen.findByRole('button', { name: 'Bia Moreira #7' }))
+
+  expect(screen.getByLabelText("Recipient's PayWallet ID")).toHaveValue('7')
 })

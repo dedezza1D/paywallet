@@ -4,7 +4,9 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
+import { demoCredentials } from '../api/session'
 import { useAuth, useUser } from '../auth/AuthContext'
+import { Alert } from '../components/ui'
 import { cx } from '../lib/cx'
 import { initials } from '../lib/format'
 
@@ -28,6 +30,25 @@ export function Logo() {
     <div className="flex items-center gap-2 font-bold tracking-tight">
       <img src="/favicon.svg" alt="" className="size-8" />
       <span className="text-lg">PayWallet</span>
+    </div>
+  )
+}
+
+export function DemoBanner() {
+  const [credentials] = useState(demoCredentials)
+  const [showSignIn, setShowSignIn] = useState(false)
+  if (!credentials) return null
+
+  return (
+    <div className="mb-6">
+      <Alert tone="info">
+        Demo account with fake money, wiped every night. Your transaction PIN is{' '}
+        <strong className="font-mono">{credentials.pin}</strong>.{' '}
+        <button type="button" className="font-semibold underline" onClick={() => setShowSignIn(!showSignIn)}>
+          {showSignIn ? 'Hide sign-in details' : 'Show sign-in details'}
+        </button>
+        {showSignIn && <span className="mt-2 block font-mono text-xs">Email {credentials.email}, password {credentials.password}</span>}
+      </Alert>
     </div>
   )
 }
@@ -110,6 +131,7 @@ export default function AppLayout() {
           </nav>
         )}
         <main className="mx-auto max-w-5xl px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-10">
+          <DemoBanner />
           <Outlet />
         </main>
       </div>

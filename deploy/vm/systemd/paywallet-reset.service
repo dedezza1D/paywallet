@@ -1,0 +1,9 @@
+[Unit]
+Description=PayWallet demo nightly data reset
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+User=deploy
+ExecStart=/opt/paywallet/repo/deploy/vm/reset.sh

@@ -25,9 +25,6 @@ import br.com.paywallet.user.User;
 @Component
 class DeviceAlerts {
 
-    record Device(String deviceId, String userAgent, String ip) {
-    }
-
     private static final Logger log = LoggerFactory.getLogger(DeviceAlerts.class);
 
     private final JdbcTemplate jdbc;
