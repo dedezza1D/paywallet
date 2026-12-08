@@ -196,6 +196,7 @@ app:
     initial-balance: 1000.00
     max-per-ip-per-hour: 5
     max-per-day: 300
+    seed-on-startup: true
   crypto:
     kms-endpoint: ${KMS_ENDPOINT:http://localhost:4566}
     region: ${KMS_REGION:us-east-1}

@@ -54,17 +54,22 @@ class DemoSeeder implements ApplicationRunner {
     private final UserService users;
     private final WalletService wallet;
     private final PixKeyService pixKeys;
+    private final DemoProperties props;
 
-    DemoSeeder(UserRepository userRepository, UserService users, WalletService wallet, PixKeyService pixKeys) {
+    DemoSeeder(UserRepository userRepository, UserService users, WalletService wallet, PixKeyService pixKeys,
+            DemoProperties props) {
         this.userRepository = userRepository;
         this.users = users;
         this.wallet = wallet;
         this.pixKeys = pixKeys;
+        this.props = props;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        seed();
+        if (props.seedOnStartup()) {
+            seed();
+        }
     }
 
     void seed() {

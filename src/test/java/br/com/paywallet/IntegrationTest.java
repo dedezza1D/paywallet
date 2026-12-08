@@ -108,6 +108,8 @@ public abstract class IntegrationTest {
         registry.add("app.demo.enabled", () -> "true");
         registry.add("app.demo.max-per-ip-per-hour", () -> "100000");
         registry.add("app.demo.max-per-day", () -> "100000");
+        // Startup seeding would call the mocked authorizer before any test stubs it; DemoIntegrationTest seeds itself.
+        registry.add("app.demo.seed-on-startup", () -> "false");
     }
 
     protected static final String WEBHOOK_SECRET = "test-webhook-secret";
