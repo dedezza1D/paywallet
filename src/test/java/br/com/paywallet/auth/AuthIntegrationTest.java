@@ -217,9 +217,9 @@ class AuthIntegrationTest extends IntegrationTest {
     @Test
     void signupIsPublicAndJwksExposesOnlyThePublicKey() throws Exception {
         mvc.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"fullName": "Newcomer", "document": "%011d", "email": "newcomer-%s@mail.com",
+                        {"fullName": "Newcomer", "document": "%s", "email": "newcomer-%s@mail.com",
                          "password": "password1234", "type": "COMMON"}
-                        """.formatted(System.nanoTime() % 100_000_000_000L, newKey())))
+                        """.formatted(randomCpf(), newKey())))
                 .andExpect(status().isCreated());
 
         mvc.perform(get("/.well-known/jwks.json"))

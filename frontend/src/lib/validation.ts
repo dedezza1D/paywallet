@@ -1,6 +1,5 @@
 export const onlyDigits = (value: string) => value.replace(/\D/g, '')
 
-/** CPF with valid check digits (the API only checks the length). */
 export function isValidCpf(input: string): boolean {
   const cpf = onlyDigits(input)
   if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false

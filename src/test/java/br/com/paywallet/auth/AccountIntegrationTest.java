@@ -15,7 +15,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Test;
@@ -129,7 +128,7 @@ class AccountIntegrationTest extends IntegrationTest {
     }
 
     private ResultActions signUp(String email, String password) throws Exception {
-        String document = "%011d".formatted(ThreadLocalRandom.current().nextLong(1_000_000_000L, 99_999_999_999L));
+        String document = randomCpf();
         return send("/users", """
                 {"fullName": "New Customer", "document": "%s", "email": "%s", "password": "%s", "type": "COMMON"}
                 """.formatted(document, email, password));

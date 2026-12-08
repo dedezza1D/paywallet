@@ -34,11 +34,11 @@ public class UserService {
 
     @Transactional
     public UserResponse create(CreateUserRequest req) {
-        if (req.type() == UserType.COMMON && req.document().length() != 11) {
-            throw new BusinessException("Individual users must register with a CPF");
+        if (req.type() == UserType.COMMON && !Documents.isValidCpf(req.document())) {
+            throw new BusinessException("Individual users must register with a valid CPF");
         }
-        if (req.type() == UserType.MERCHANT && req.document().length() != 14) {
-            throw new BusinessException("Merchants must register with a CNPJ");
+        if (req.type() == UserType.MERCHANT && !Documents.isValidCnpj(req.document())) {
+            throw new BusinessException("Merchants must register with a valid CNPJ");
         }
         var email = req.email().toLowerCase();
         PasswordPolicy.check(req.password(), email, req.document());
