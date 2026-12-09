@@ -12,6 +12,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+import com.github.dockerjava.api.command.InspectContainerResponse;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -26,6 +28,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.images.builder.Transferable;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.localstack.LocalStackContainer;
@@ -65,12 +68,12 @@ public abstract class IntegrationTest {
     @ServiceConnection(name = "redis")
     static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
 
-    static final LocalStackContainer S3 = new LocalStackContainer(DockerImageName.parse("localstack/localstack:4.4"))
+    static final LocalStackContainer S3 = new MarkerAwaitingLocalStackContainer("localstack/localstack:4.4")
             .withServices("s3", "kms")
             .withEnv("S3_SKIP_SIGNATURE_VALIDATION", "0");
 
     @ServiceConnection
-    protected static final KafkaContainer KAFKA = new KafkaContainer("apache/kafka:4.0.0");
+    protected static final KafkaContainer KAFKA = new MarkerAwaitingKafkaContainer("apache/kafka:4.0.0");
 
     static {
         Startables.deepStart(POSTGRES, MONGO, REDIS, S3, KAFKA).join();
@@ -233,6 +236,42 @@ public abstract class IntegrationTest {
                     return candidate;
                 }
             }
+        }
+    }
+
+    // Testcontainers runs these start scripts as soon as the file exists, possibly while the copy still holds it open
+    // ("Text file busy", exit 126). Waiting for a marker copied afterwards guarantees the script is closed.
+    private static final class MarkerAwaitingKafkaContainer extends KafkaContainer {
+
+        private static final String READY_MARKER = "/tmp/testcontainers_start.ready";
+
+        MarkerAwaitingKafkaContainer(String image) {
+            super(image);
+            withCommand("sh", "-c",
+                    "while [ ! -f " + READY_MARKER + " ]; do sleep 0.1; done; /tmp/testcontainers_start.sh");
+        }
+
+        @Override
+        protected void containerIsStarting(InspectContainerResponse containerInfo) {
+            super.containerIsStarting(containerInfo);
+            copyFileToContainer(Transferable.of(""), READY_MARKER);
+        }
+    }
+
+    private static final class MarkerAwaitingLocalStackContainer extends LocalStackContainer {
+
+        private static final String READY_MARKER = "/testcontainers_start.ready";
+
+        MarkerAwaitingLocalStackContainer(String image) {
+            super(DockerImageName.parse(image));
+            withCreateContainerCmdModifier(cmd -> cmd.withEntrypoint("sh", "-c",
+                    "while [ ! -f " + READY_MARKER + " ]; do sleep 0.1; done; /testcontainers_start.sh"));
+        }
+
+        @Override
+        protected void containerIsStarting(InspectContainerResponse containerInfo) {
+            super.containerIsStarting(containerInfo);
+            copyFileToContainer(Transferable.of(""), READY_MARKER);
         }
     }
 }
