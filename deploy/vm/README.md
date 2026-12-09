@@ -1,7 +1,8 @@
 # Demo on a single VM
 
-The whole stack on one VM with Docker Compose. Sized for an Oracle Cloud Always Free Ampere A1 instance with
-2 OCPUs and 6 GB; the stack uses about 1.5 GB, so it runs on any arm64 or amd64 host with 3 GB or more.
+The whole stack on one VM with Docker Compose. Sized for an AWS EC2 t4g.small (2 vCPUs and 2 GB, arm64) on the
+AWS Free plan, with 2 GB of swap and the observability profile off; the stack then uses about 1 GB. With Prometheus,
+Tempo and Grafana it uses about 1.5 GB and needs a host with 3 GB or more. It runs on any arm64 or amd64 host.
 
 ```
  Browser ──HTTPS──▶ Caddy (web app, /api proxy, certificate) ──▶ app ──▶ Postgres, Redis, MongoDB, Kafka
@@ -25,15 +26,14 @@ for presigned download links.
 
 ## One-time setup
 
-**VM.** Ubuntu 24.04 (aarch64 for A1), boot volume of 100 GB. In the subnet's security list, allow TCP 80 and 443
-from anywhere and TCP 22 from where you deploy (GitHub's runners have no fixed addresses, so the *Deploy demo*
-workflow needs 22 open; the deploy key can only run `deploy.sh`). Oracle's Ubuntu images also reject new
-connections in iptables except on port 22:
+**VM.** An EC2 t4g.small with Ubuntu Server 24.04 LTS (64-bit Arm) and a 20 GB gp3 root volume. Its security
+group allows TCP 80 and 443 from anywhere, and TCP 22 from anywhere too: GitHub's runners have no fixed addresses,
+so the *Deploy demo* workflow needs 22 open, and the deploy key can only run `deploy.sh`. Attach an Elastic IP so
+the address, and the DNS name pointing at it, survive a stop and start. With 2 GB of memory the stack needs swap:
 
 ```bash
-sudo iptables -L INPUT --line-numbers        # note the number of the REJECT rule
-sudo iptables -I INPUT <that number> -p tcp -m multiport --dports 80,443 -m state --state NEW -j ACCEPT
-sudo netfilter-persistent save
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 
 **Packages and user.**
@@ -49,6 +49,8 @@ manager: the KMS seed is the only way to read the encrypted fields in the databa
 
 - `/opt/paywallet/.env` from `env.example`
 - `/opt/paywallet/kms-seed.yaml` from `kms-seed.example.yaml` (its `KeyId` is also `KMS_KEY_ID` in `.env`)
+
+On a 2 GB instance, leave `COMPOSE_PROFILES` empty and set `TRACING_ENABLED=false` in `.env`.
 
 **Domain.** Point the host name in `SITE_ADDRESS` at the VM's public address (for a DuckDNS name, on duckdns.org).
 Caddy gets and renews the certificate on its own.
@@ -96,26 +98,17 @@ waits until every service is healthy. The deployed commit is in `/opt/paywallet/
 ssh -L 8025:127.0.0.1:8025 -L 3000:127.0.0.1:3000 <you>@<host>
 ```
 
-Then http://localhost:8025 (Mailpit) and http://localhost:3000 (Grafana, `admin` and `GRAFANA_ADMIN_PASSWORD`).
+Then http://localhost:8025 (Mailpit) and, with the observability profile on, http://localhost:3000 (Grafana,
+`admin` and `GRAFANA_ADMIN_PASSWORD`).
 
-## Free tier limits
+## Free plan limits
 
-- A quota policy in the root compartment keeps the tenancy within the Always Free compute and block storage
-  allowance, so a paid shape or extra storage cannot be created by mistake:
-
-  ```
-  zero compute-core quotas in tenancy
-  set compute-core quota standard-a1-core-count to 2 in tenancy
-  zero compute-memory quotas in tenancy
-  set compute-memory quota standard-a1-memory-count to 12 in tenancy
-  set block-storage quota total-storage-gb to 200 in tenancy
-  set block-storage quota backup-count to 5 in tenancy
-  ```
-
-  It covers compute and block storage only; the account itself is charged only after an upgrade to Pay As You Go.
-- Oracle may reclaim an Always Free instance that stays below 20% of CPU (95th percentile), network and memory for
-  seven days; with 6 GB this stack keeps memory use above that, on 12 GB it would stay below. An account nobody
-  signs in to for 30 days may be considered abandoned.
-- Create the instance within the Always Free allowance (2 OCPUs and 12 GB in total), even during the trial: larger
-  A1 instances are disabled when the trial ends.
-- "Out of host capacity" means no free A1 capacity in the home region at the moment; try again later.
+- The AWS Free plan never charges. It ends six months after sign-up or when the credits run out, whichever comes
+  first; the account is then closed, and its resources are deleted 90 days later unless it is upgraded to the Paid
+  plan. Upgrading is what would start charges.
+- The Free plan offers only instance types marked *Free tier eligible*, t4g.small and c7i-flex.large among them;
+  `aws ec2 describe-instance-types --filters Name=free-tier-eligible,Values=true` lists the current ones.
+- Credits are spent by the hour on the instance, its public IPv4 address and its volume, whether the demo is busy or
+  not. The sign-up credits cover a t4g.small for the plan's six months; a c7i-flex.large (2 vCPUs and 4 GB, amd64)
+  spends them about four times as fast.
+- A zero-spend budget in Billing and Cost Management sends an email as soon as anything is charged.
