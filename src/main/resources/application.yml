@@ -181,6 +181,7 @@ app:
   bill:
     gateway: ${BILL_GATEWAY:simulated}
     settlement-interval: 1s
+    unresolved-after: 15m
   merchant:
     wallet-fee-bps: 199
     pix-fee-bps: 99

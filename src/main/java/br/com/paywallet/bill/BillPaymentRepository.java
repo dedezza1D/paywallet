@@ -1,5 +1,6 @@
 package br.com.paywallet.bill;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -30,4 +31,6 @@ interface BillPaymentRepository extends JpaRepository<BillPayment, UUID> {
     @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "-2"))
     @Query("select b from BillPayment b where b.status = 'PENDING' order by b.createdAt")
     List<BillPayment> lockPending(Pageable pageable);
+
+    long countByStatusAndCreatedAtBefore(BillPayment.Status status, Instant cutoff);
 }
