@@ -25,7 +25,8 @@ page; the data is wiped every night.
 
 ## Business rules
 
-- Two user types: **individuals** (CPF) send and receive money; **merchants** (CNPJ) only receive.
+- Two user types: **individuals** (CPF) send and receive money; **merchants** (CNPJ, numeric or alphanumeric) only
+  receive.
 - A transfer requires enough funds, stays within the daily limit and is checked by an external authorizer.
 - Money movements are atomic: any failure rolls back both debit and credit.
 - Every committed transfer produces exactly one event, from which the payee is notified and the social feed
@@ -736,8 +737,6 @@ curl -k -X POST $API/transfer -H "Authorization: Bearer $TOKEN" -H "Content-Type
   per-IP limit slows one source down but not a distributed attempt.
 - The cached balance may be up to 30 s stale in a rare read/write race; it never affects decisions.
 - The daily limit lives only in Redis; if Redis loses data, the day's counter resets.
-- Alphanumeric CNPJs, issued since July 2026, are rejected at sign-up: the document pattern and the check digits
-  only accept numbers.
 - Merchants still missing: MDR negotiated per merchant, webhooks notifying the merchant's own systems
   (e-commerce), receivables settlement schedules and anticipation, card acquiring and POS terminals. Charge QR codes
   are static BR Codes with a txid; true dynamic Pix QR codes point to a signed payload hosted by the PSP.

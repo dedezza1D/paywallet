@@ -136,6 +136,7 @@ public abstract class IntegrationTest {
     @Autowired protected JdbcTemplate jdbc;
 
     protected static final String PASSWORD = "strong-password-123";
+    private static final String DIGITS = "0123456789";
     protected static final String TEST_PIN = "482915";
     private static final String TEST_PIN_HASH = new BCryptPasswordEncoder().encode(TEST_PIN);
 
@@ -209,17 +210,22 @@ public abstract class IntegrationTest {
     }
 
     protected static String randomCpf() {
-        return randomDocument(9, Documents::isValidCpf);
+        return randomDocument(9, DIGITS, Documents::isValidCpf);
     }
 
     protected static String randomCnpj() {
-        return randomDocument(12, Documents::isValidCnpj);
+        return randomDocument(12, DIGITS + "ABCDEFGHIJKLMNOPQRSTUVWXYZ", Documents::isValidCnpj);
     }
 
-    private static String randomDocument(int baseDigits, Predicate<String> valid) {
+    protected static String randomNumericCnpj() {
+        return randomDocument(12, DIGITS, Documents::isValidCnpj);
+    }
+
+    private static String randomDocument(int baseLength, String alphabet, Predicate<String> valid) {
         var rnd = ThreadLocalRandom.current();
         while (true) {
-            String base = rnd.ints(baseDigits, 0, 10).mapToObj(Integer::toString).collect(Collectors.joining());
+            String base = rnd.ints(baseLength, 0, alphabet.length())
+                    .mapToObj(i -> String.valueOf(alphabet.charAt(i))).collect(Collectors.joining());
             for (int checkDigits = 0; checkDigits < 100; checkDigits++) {
                 String candidate = base + "%02d".formatted(checkDigits);
                 if (valid.test(candidate)) {

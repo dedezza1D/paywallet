@@ -7,7 +7,7 @@ import br.com.paywallet.exception.BusinessException;
 
 public enum PixKeyType {
     CPF(Pattern.compile("\\d{11}")),
-    CNPJ(Pattern.compile("\\d{14}")),
+    CNPJ(Pattern.compile("[0-9A-Z]{12}\\d{2}")),
     EMAIL(Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")),
     PHONE(Pattern.compile("\\+55\\d{10,11}")),
     EVP(Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"));
@@ -25,7 +25,7 @@ public enum PixKeyType {
             throw new BusinessException("Pix key is required");
         }
         String value = switch (this) {
-            case CPF, CNPJ -> raw.replaceAll("[.\\-/\\s]", "");
+            case CPF, CNPJ -> raw.replaceAll("[.\\-/\\s]", "").toUpperCase(Locale.ROOT);
             case PHONE -> raw.replaceAll("[\\s()\\-]", "");
             case EMAIL, EVP -> raw.trim().toLowerCase(Locale.ROOT);
         };
@@ -47,11 +47,11 @@ public enum PixKeyType {
         if (EVP.format.matcher(value.toLowerCase(Locale.ROOT)).matches()) {
             return EVP;
         }
-        String digits = value.replaceAll("[.\\-/\\s]", "");
-        if (CPF.format.matcher(digits).matches()) {
+        String document = value.replaceAll("[.\\-/\\s]", "").toUpperCase(Locale.ROOT);
+        if (CPF.format.matcher(document).matches()) {
             return CPF;
         }
-        if (CNPJ.format.matcher(digits).matches()) {
+        if (CNPJ.format.matcher(document).matches()) {
             return CNPJ;
         }
         throw new BusinessException("Unrecognized Pix key format");
