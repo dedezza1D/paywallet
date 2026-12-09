@@ -4,6 +4,9 @@ Digital wallet payments platform built with **Java 21 and Spring Boot 3.5**, usi
 each kind of data lives in the store that best fits it. A **React** web app (`frontend/`) covers the customer
 experience end to end.
 
+**Live demo:** https://paywallet-demo.duckdns.org. Open a throwaway account with fake money from the sign-in
+page; the data is wiped every night.
+
 ```
   POST /transfer
        │

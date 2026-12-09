@@ -71,7 +71,7 @@ over after a wipe, and a token signed with the old key would belong to whoever g
 every night is expected; the copy in the password manager is not needed for it.
 
 ```bash
-sudo cp /opt/paywallet/repo/deploy/vm/systemd/paywallet-reset.* /etc/systemd/system/
+sudo cp /opt/paywallet/repo/deploy/vm/systemd/paywallet-reset.{service,timer} /etc/systemd/system/
 sudo systemctl daemon-reload && sudo systemctl enable --now paywallet-reset.timer
 ```
 
