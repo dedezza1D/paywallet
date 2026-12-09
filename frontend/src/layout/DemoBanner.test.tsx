@@ -1,14 +1,15 @@
+import { session } from '@paywallet/core'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
+import { testTokens } from '../test/session'
 import { DemoBanner } from './AppLayout'
 
-const { credentials } = vi.hoisted(() => ({ credentials: vi.fn() }))
-
-vi.mock('../api/session', () => ({ demoCredentials: credentials }))
-
 it('shows the PIN of a demo account and its sign-in details on request', async () => {
-  credentials.mockReturnValue({ email: 'visitor-0a1b2c3d@demo.invalid', password: 'generated-password', pin: '482915' })
+  session.startDemo({
+    tokens: testTokens(),
+    credentials: { email: 'visitor-0a1b2c3d@demo.invalid', password: 'generated-password', pin: '482915' },
+  })
   render(<DemoBanner />)
 
   expect(screen.getByText('482915')).toBeInTheDocument()
@@ -18,7 +19,7 @@ it('shows the PIN of a demo account and its sign-in details on request', async (
 })
 
 it('shows nothing for a regular account', () => {
-  credentials.mockReturnValue(null)
+  session.start(testTokens())
   const { container } = render(<DemoBanner />)
 
   expect(container).toBeEmptyDOMElement()

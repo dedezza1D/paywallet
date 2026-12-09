@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useIdempotencyKey } from './idempotency'
+import { useIdempotencyKey } from '@paywallet/core'
 
 const transfer = { payee: 42, value: 10 }
 

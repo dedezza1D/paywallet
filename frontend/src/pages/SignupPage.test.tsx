@@ -1,21 +1,10 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AuthProvider } from '@paywallet/core'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { AuthProvider } from '../auth/AuthContext'
 import { SignupPage } from './auth'
-
-vi.mock('../api/session', () => ({
-  accessToken: async () => null,
-  refreshToken: () => null,
-  refresh: async () => false,
-  end: () => {},
-  onEnd: () => () => {},
-  claims: () => null,
-  deviceId: () => 'test-device',
-  startDemo: vi.fn(),
-}))
 
 let signups: Record<string, unknown>[]
 let demoEnabled: boolean

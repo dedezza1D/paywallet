@@ -1,10 +1,9 @@
 import { ArrowDownLeft, ArrowUpRight, Eye, EyeOff, Plus } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
-import { errorMessage } from '../api/client'
-import { useIdempotencyKey } from '../api/idempotency'
-import { useBalance, useDeposit } from '../api/queries'
-import type { StatementEntry } from '../api/types'
-import { dateTime, ledgerLabel, money, parseAmount } from '../lib/format'
+import {
+  dateTime, errorMessage, ledgerLabel, money, parseAmount, useBalance, useDeposit, useIdempotencyKey,
+} from '@paywallet/core'
+import type { StatementEntry } from '@paywallet/core'
 import { useHideBalance } from '../lib/prefs'
 import { useToast } from './feedback'
 import { Alert, Button, Input, Modal } from './ui'

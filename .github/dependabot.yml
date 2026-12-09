@@ -8,12 +8,21 @@ updates:
       maven-minor-and-patch:
         update-types: [minor, patch]
   - package-ecosystem: npm
-    directory: /frontend
+    directory: /
     schedule:
       interval: weekly
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+    # React, React Native and the Expo packages move together with the Expo SDK (npx expo install --fix).
+    ignore:
+      - dependency-name: react
+      - dependency-name: react-dom
+      - dependency-name: react-native
+      - dependency-name: "react-native-*"
+      - dependency-name: expo
+      - dependency-name: "expo-*"
+      - dependency-name: "@expo/*"
   - package-ecosystem: npm
     directory: /mcp
     schedule:

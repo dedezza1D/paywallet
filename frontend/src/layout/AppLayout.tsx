@@ -4,11 +4,9 @@ import {
 } from 'lucide-react'
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
-import { demoCredentials } from '../api/session'
-import { useAuth, useUser } from '../auth/AuthContext'
+import { initials, session, useAuth, useUser } from '@paywallet/core'
 import { Alert } from '../components/ui'
 import { cx } from '../lib/cx'
-import { initials } from '../lib/format'
 
 type Item = { to: string; label: string; icon: LucideIcon; mobile?: boolean }
 
@@ -35,7 +33,7 @@ export function Logo() {
 }
 
 export function DemoBanner() {
-  const [credentials] = useState(demoCredentials)
+  const [credentials] = useState(session.demoCredentials)
   const [showSignIn, setShowSignIn] = useState(false)
   if (!credentials) return null
 

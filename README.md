@@ -1,8 +1,9 @@
 # PayWallet
 
 Digital wallet payments platform built with **Java 21 and Spring Boot 4.0**, using polyglot persistence:
-each kind of data lives in the store that best fits it. A **React** web app (`frontend/`) covers the customer
-experience end to end.
+each kind of data lives in the store that best fits it. A **React** web app (`frontend/`) and a **React Native**
+app for Android and iOS (`mobile/`) cover the customer experience, sharing the API client and session handling in
+`packages/core`.
 
 **Live demo:** https://paywallet-demo.duckdns.org. Open a throwaway account with fake money from the sign-in
 page, or sign up with your own email to get the confirmation code; the data is wiped every night.
@@ -527,11 +528,44 @@ documents and merchant payment links (`/pay/{token}`). Merchant and back-office 
 Development server with hot reload, against the Compose stack (API through `https://localhost`):
 
 ```bash
-cd frontend
-npm install
-npm run dev        # http://localhost:5173
-npm test           # unit tests (Vitest)
+npm install                            # at the repository root: npm workspaces for packages/core, frontend and mobile
+npm run dev --workspace frontend       # http://localhost:5173
+npm test --workspace frontend          # unit tests (Vitest)
+npm test --workspace @paywallet/core
 ```
+
+## Mobile app
+
+`mobile/` is the Android and iOS app in **React Native with Expo** (SDK 58, Expo Router). It shares the API client,
+session handling, queries, formatting and validation with the web app through `packages/core`, and covers sign-up
+with the terms, email confirmation, sign-in with two-factor authentication, password reset, balance and activity,
+Pix (send by key or copy-and-paste code, receive with a key and QR code, history), transfers, bill payments, the
+transaction PIN, account closure and the demo account.
+
+- The refresh token and a random device id live in the OS keychain (Keychain on iOS, Keystore on Android) through
+  `expo-secure-store`, readable only while the device is unlocked and never included in backups
+  (`android.allowBackup` is off).
+- Payments keep the same `Idempotency-Key` across retries of the same intent until the API accepts it, as in the web
+  app, with the pending key in the keychain.
+- Optional biometrics: unlock the app with Face ID or a fingerprint after it stays in the background for a minute,
+  and confirm payments with biometrics instead of typing the PIN. The PIN is then kept in the keychain behind
+  biometric authentication, and a wrong stored PIN turns the feature off.
+- `EXPO_PUBLIC_API_URL` sets the API root at build time (default `https://localhost/api`) and `EXPO_PUBLIC_WEB_URL`
+  the site that serves the legal pages. Store identifiers come from `APP_ID` (default `br.com.paywallet.app`).
+
+Against the Compose stack, from a phone with Expo Go on the same network or in the browser preview. A phone reaches
+the API at the computer's address and must trust Caddy's root certificate (see Running):
+
+```bash
+npm install
+echo "EXPO_PUBLIC_API_URL=https://192.168.0.10/api" > mobile/.env.local
+npm run start --workspace mobile -- --port 8082   # QR code for Expo Go; press w for the browser preview
+npm run typecheck --workspace mobile
+```
+
+Port 8082 avoids the management port. The browser preview runs on another origin, so it needs
+`CORS_ALLOWED_ORIGINS=http://localhost:8082` in the application. Store builds use EAS (`mobile/eas.json`):
+`npx eas-cli build --profile production` once the Expo, Apple and Google accounts are set up.
 
 ## AI agent (MCP server)
 
@@ -750,6 +784,7 @@ curl -k -X POST $API/transfer -H "Authorization: Bearer $TOKEN" -H "Content-Type
 
 ## Known limitations and next steps
 
+- The mobile app still uses placeholder icons.
 - Records in the DLT are not replayed automatically; they need inspection and a manual re-publish.
 - The outbox is polled; at very high volume, change data capture (e.g. Debezium) on `outbox_events` avoids polling.
 - Access tokens cannot be revoked before they expire (15 min); refresh tokens can, including by a password reset.

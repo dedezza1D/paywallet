@@ -2,18 +2,17 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Download, FileUp, KeyRound, LockKeyhole, ShieldCheck, Smartphone, UserX } from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { NavLink, useNavigate, useParams } from 'react-router'
-import { errorMessage, request } from '../api/client'
-import { closeAccount, kycDownloadUrl, useClosureCheck, useKycDocuments, useUploadKyc } from '../api/queries'
-import type { KycType } from '../api/types'
-import { useUser } from '../auth/AuthContext'
+import {
+  closeAccount, date, dateTime, errorMessage, kycDownloadUrl, maskDocument, onlyDigits, passwordProblem, request,
+  useClosureCheck, useKycDocuments, useUploadKyc, useUser,
+} from '@paywallet/core'
+import type { KycType } from '@paywallet/core'
 import { useToast } from '../components/feedback'
 import {
   Alert, Badge, Button, Card, CopyButton, EmptyState, Input, PageHeader, QrCode, Row, SectionTitle, Select, Spinner,
   StatusBadge,
 } from '../components/ui'
 import { cx } from '../lib/cx'
-import { date, dateTime, maskDocument } from '../lib/format'
-import { onlyDigits, passwordProblem } from '../lib/validation'
 
 const sections = [
   { id: 'profile', label: 'Profile' },

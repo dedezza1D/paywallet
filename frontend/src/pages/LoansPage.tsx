@@ -1,13 +1,13 @@
 import { HandCoins } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link } from 'react-router'
-import { ApiError, errorMessage } from '../api/client'
-import { useIdempotencyKey } from '../api/idempotency'
-import { simulateLoan, useContractLoan, useCreditAnalysis, useLoans } from '../api/queries'
-import type { LoanQuote } from '../api/types'
+import {
+  ApiError, date, errorMessage, money, parseAmount, percent, simulateLoan, useContractLoan, useCreditAnalysis,
+  useIdempotencyKey, useLoans,
+} from '@paywallet/core'
+import type { LoanQuote } from '@paywallet/core'
 import { useToast } from '../components/feedback'
 import { Alert, Badge, Button, Card, EmptyState, Input, Modal, PageHeader, Row, SectionTitle, Spinner, StatusBadge } from '../components/ui'
-import { date, money, parseAmount, percent } from '../lib/format'
 
 export default function LoansPage() {
   const analysis = useCreditAnalysis()
