@@ -17,6 +17,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import br.com.paywallet.auth.AccountCodes.Purpose;
 import br.com.paywallet.exception.BusinessException;
 import br.com.paywallet.external.EmailSender;
+import br.com.paywallet.external.MailQuota;
 import br.com.paywallet.user.PasswordPolicy;
 import br.com.paywallet.user.SignupOnExistingAccountEvent;
 import br.com.paywallet.user.User;
@@ -37,18 +38,20 @@ public class AccountService {
     private final UserRepository users;
     private final AccountCodes codes;
     private final EmailSender email;
+    private final MailQuota mailQuota;
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenRepository refreshTokens;
     private final StringRedisTemplate redis;
     private final SecurityProperties.Codes props;
     private final Clock clock;
 
-    public AccountService(UserRepository users, AccountCodes codes, EmailSender email, PasswordEncoder passwordEncoder,
-                          RefreshTokenRepository refreshTokens, StringRedisTemplate redis, SecurityProperties props,
-                          Clock clock) {
+    public AccountService(UserRepository users, AccountCodes codes, EmailSender email, MailQuota mailQuota,
+                          PasswordEncoder passwordEncoder, RefreshTokenRepository refreshTokens,
+                          StringRedisTemplate redis, SecurityProperties props, Clock clock) {
         this.users = users;
         this.codes = codes;
         this.email = email;
+        this.mailQuota = mailQuota;
         this.passwordEncoder = passwordEncoder;
         this.refreshTokens = refreshTokens;
         this.redis = redis;
@@ -84,6 +87,7 @@ public class AccountService {
     }
 
     public void resendVerificationCode(String rawEmail) {
+        mailQuota.checkAvailable();
         users.findByEmail(normalize(rawEmail)).filter(u -> !u.isEmailVerified()).ifPresent(this::sendVerificationCode);
     }
 
@@ -100,6 +104,7 @@ public class AccountService {
     }
 
     public void forgotPassword(String rawEmail) {
+        mailQuota.checkAvailable();
         users.findByEmail(normalize(rawEmail)).ifPresent(user -> {
             if (allowSend(user.getEmail(), Purpose.PASSWORD_RESET.name())) {
                 String code = codes.issue(user.getId(), Purpose.PASSWORD_RESET);

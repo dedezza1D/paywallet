@@ -8,13 +8,14 @@ Tempo and Grafana it uses about 1.5 GB and needs a host with 3 GB or more. It ru
  Browser ──HTTPS──▶ Caddy (web app, /api proxy, certificate) ──▶ app ──▶ Postgres, Redis, MongoDB, Kafka
                                                                    ├──▶ KMS emulator (master key from a seed file)
                                                                    ├──▶ file store (KYC documents, S3 API)
+                                                                   ├──▶ Gmail over SMTP (codes and alerts, capped per day)
                                                                    └──▶ stub authorizer and notifier
  nightly: reset.sh wipes the data stores; the app seeds the demo contacts again
 ```
 
-Only ports 80 and 443 are published. Mailpit and Grafana listen on the VM's loopback address and are reached through
-an SSH tunnel. Nothing runs outside the VM: KYC documents stay on its disk, in a file store that Caddy exposes only
-for presigned download links.
+Only ports 80 and 443 are published. Grafana listens on the VM's loopback address and is reached through an SSH
+tunnel. Apart from email, which goes out through a Gmail account kept for the demo, nothing runs outside the VM: KYC
+documents stay on its disk, in a file store that Caddy exposes only for presigned download links.
 
 | Memory limit | Service |
 |---|---|
@@ -22,7 +23,7 @@ for presigned download links.
 | 768 MB | Kafka (heap 384 MB) |
 | 512 MB | MongoDB (cache 256 MB) |
 | 384 MB each | Postgres, Prometheus, Tempo, Grafana |
-| 128 MB or less | Redis, Caddy, Mailpit, KMS emulator, file store, stub |
+| 128 MB or less | Redis, Caddy, KMS emulator, file store, stub |
 
 ## One-time setup
 
@@ -51,6 +52,18 @@ manager: the KMS seed is the only way to read the encrypted fields in the databa
 - `/opt/paywallet/kms-seed.yaml` from `kms-seed.example.yaml` (its `KeyId` is also `KMS_KEY_ID` in `.env`)
 
 On a 2 GB instance, leave `COMPOSE_PROFILES` empty and set `TRACING_ENABLED=false` in `.env`.
+
+**Email.** Confirmation codes, password resets and sign-in alerts go out through a Gmail account created only for the
+demo, never a personal one. Turn on 2-Step Verification in that account, create an app password at
+https://myaccount.google.com/apppasswords, and put the address and the 16 letters (without spaces) in
+`SMTP_USERNAME` and `SMTP_PASSWORD`. Changing the account's password revokes its app passwords, so a new one is needed
+after that. Emails are sent from the account's own address, since Gmail rewrites any other sender.
+
+`MAIL_DAILY_LIMIT` (100 by default) caps the emails the app sends per UTC day, counted in Redis. Once it is spent,
+sign-up, code resends and password resets answer that today's emails are used up instead of leaving the visitor
+waiting for a code, and the sign-up page points to the demo account; sign-in alerts are skipped. The nightly reset
+clears the count as well, so up to twice the limit can go out within 24 hours; keep that below Gmail's own limit of
+about 500 a day.
 
 **Domain.** Point the host name in `SITE_ADDRESS` at the VM's public address (for a DuckDNS name, on duckdns.org).
 Caddy gets and renews the certificate on its own.
@@ -92,14 +105,15 @@ sudo -u deploy /opt/paywallet/repo/deploy/vm/deploy.sh <commit>
 The script checks that the commit is on `main`, checks it out (so the Compose file matches the images), pulls, and
 waits until every service is healthy. The deployed commit is in `/opt/paywallet/deployed`.
 
-## Inbox and dashboards
+## Dashboards
+
+With the observability profile on:
 
 ```bash
-ssh -L 8025:127.0.0.1:8025 -L 3000:127.0.0.1:3000 <you>@<host>
+ssh -L 3000:127.0.0.1:3000 <you>@<host>
 ```
 
-Then http://localhost:8025 (Mailpit) and, with the observability profile on, http://localhost:3000 (Grafana,
-`admin` and `GRAFANA_ADMIN_PASSWORD`).
+Then http://localhost:3000 (Grafana, `admin` and `GRAFANA_ADMIN_PASSWORD`).
 
 ## Free plan limits
 
