@@ -1,6 +1,6 @@
 # PayWallet
 
-Digital wallet payments platform built with **Java 21 and Spring Boot 3.5**, using polyglot persistence:
+Digital wallet payments platform built with **Java 21 and Spring Boot 4.0**, using polyglot persistence:
 each kind of data lives in the store that best fits it. A **React** web app (`frontend/`) covers the customer
 experience end to end.
 
@@ -509,8 +509,9 @@ or copy-and-paste code, history, returns and fraud reports), bill payments, debi
 plans, disputes), loans (credit analysis, simulation with IOF and CET, early payoff), the store with cashback, earnings,
 documents and merchant payment links (`/pay/{token}`). Merchant and back-office screens are not part of it yet.
 
-- Payments go through one PIN dialog; each confirmed payment gets its own `Idempotency-Key`, reused if the user
-  retries after a wrong PIN, so a retry never pays twice. Pending Pix, bills and orders refresh until they settle.
+- Payments go through one PIN dialog. Each payment intent keeps its `Idempotency-Key` until the server accepts it,
+  in `sessionStorage` for up to an hour, so a retry after a wrong PIN, a lost response or a page reload is replayed
+  instead of paid twice. Pending Pix, bills and orders refresh until they settle.
 - The access token lives only in memory and the refresh token in `sessionStorage` (per tab, gone when the tab
   closes). Token rotation runs one at a time, because the API revokes the session when a refresh token is reused.
 - The Docker image is Caddy serving the build and proxying `/api` to the application, with a strict
@@ -731,10 +732,12 @@ curl -k -X POST $API/transfer -H "Authorization: Bearer $TOKEN" -H "Content-Type
 - Records in the DLT are not replayed automatically; they need inspection and a manual re-publish.
 - The outbox is polled; at very high volume, change data capture (e.g. Debezium) on `outbox_events` avoids polling.
 - Access tokens cannot be revoked before they expire (15 min); refresh tokens can, including by a password reset.
-- Login throttling is per email only, so an attacker can temporarily lock out a victim. Add per-IP limits at the gateway.
+- Five wrong passwords lock an email for 15 minutes, so someone who knows a customer's email can keep them out; the
+  per-IP limit slows one source down but not a distributed attempt.
 - The cached balance may be up to 30 s stale in a rare read/write race; it never affects decisions.
 - The daily limit lives only in Redis; if Redis loses data, the day's counter resets.
-- CPF/CNPJ check digits are not validated.
+- Alphanumeric CNPJs, issued since July 2026, are rejected at sign-up: the document pattern and the check digits
+  only accept numbers.
 - Merchants still missing: MDR negotiated per merchant, webhooks notifying the merchant's own systems
   (e-commerce), receivables settlement schedules and anticipation, card acquiring and POS terminals. Charge QR codes
   are static BR Codes with a txid; true dynamic Pix QR codes point to a signed payload hosted by the PSP.
