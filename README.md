@@ -5,7 +5,9 @@ each kind of data lives in the store that best fits it. A **React** web app (`fr
 experience end to end.
 
 **Live demo:** https://paywallet-demo.duckdns.org. Open a throwaway account with fake money from the sign-in
-page; the data is wiped every night.
+page, or sign up with your own email to get the confirmation code; the data is wiped every night.
+
+https://github.com/user-attachments/assets/a5c46f74-d820-4531-bc78-14a1b5bd86cc
 
 ```
   POST /transfer
