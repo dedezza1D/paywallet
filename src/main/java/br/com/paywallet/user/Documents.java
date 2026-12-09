@@ -1,7 +1,11 @@
 package br.com.paywallet.user;
 
+import java.util.regex.Pattern;
+
 public final class Documents {
 
+    private static final Pattern CPF_FORMAT = Pattern.compile("[0-9]{11}");
+    private static final Pattern CNPJ_FORMAT = Pattern.compile("[0-9A-Z]{12}[0-9]{2}");
     private static final int[] CPF_WEIGHTS = {11, 10, 9, 8, 7, 6, 5, 4, 3, 2};
     private static final int[] CNPJ_WEIGHTS = {6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2};
 
@@ -9,24 +13,25 @@ public final class Documents {
     }
 
     public static boolean isValidCpf(String document) {
-        return hasValidCheckDigits(document, 11, CPF_WEIGHTS);
+        return hasValidCheckDigits(document, CPF_FORMAT, CPF_WEIGHTS);
     }
 
     public static boolean isValidCnpj(String document) {
-        return hasValidCheckDigits(document, 14, CNPJ_WEIGHTS);
+        return hasValidCheckDigits(document, CNPJ_FORMAT, CNPJ_WEIGHTS);
     }
 
     // Mod 11 for both check digits; the first one leaves out the leading weight. Repeated digits pass mod 11 but are
     // not issued.
-    private static boolean hasValidCheckDigits(String document, int length, int[] weights) {
-        if (document == null || document.length() != length || !document.chars().allMatch(c -> c >= '0' && c <= '9')
-                || document.chars().distinct().count() == 1) {
+    private static boolean hasValidCheckDigits(String document, Pattern format, int[] weights) {
+        if (document == null || !format.matcher(document).matches() || document.chars().distinct().count() == 1) {
             return false;
         }
+        int length = document.length();
         for (int digits = length - 2; digits < length; digits++) {
             int offset = weights.length - digits;
             int sum = 0;
             for (int i = 0; i < digits; i++) {
+                // ASCII code minus 48, as the Receita defines it: digits keep their value and A is worth 17.
                 sum += (document.charAt(i) - '0') * weights[offset + i];
             }
             int remainder = sum % 11;

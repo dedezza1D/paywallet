@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -40,6 +41,34 @@ class PiiEncryptionIntegrationTest extends IntegrationTest {
         assertThatThrownBy(() -> userService.create(new CreateUserRequest("Twin", user.document(),
                 "twin-" + UUID.randomUUID() + "@mail.com", PASSWORD, UserType.COMMON, true)))
                 .isInstanceOf(BusinessException.class).hasMessage("Document already registered");
+    }
+
+    @Test
+    void alphanumericCnpjTypedInLowercaseIsIndexedInUppercase() throws Exception {
+        String cnpj = randomCnpj();
+        String email = "letters-%s@mail.com".formatted(newKey());
+        mvc.perform(post("/users").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"fullName": "Letters Store", "document": "%s", "email": "%s",
+                         "password": "password1234", "type": "MERCHANT", "acceptedTerms": true}
+                        """.formatted(cnpj.toLowerCase(Locale.ROOT), email)))
+                .andExpect(status().isAccepted());
+
+        assertThat(column("SELECT document_index FROM users WHERE email = ?", email))
+                .isEqualTo(cipher.blindIndex(cnpj));
+        assertThatThrownBy(() -> userService.create(new CreateUserRequest("Letters Twin", cnpj,
+                "letters-twin-" + UUID.randomUUID() + "@mail.com", PASSWORD, UserType.MERCHANT, true)))
+                .isInstanceOf(BusinessException.class).hasMessage("Document already registered");
+    }
+
+    @Test
+    void numericCnpjKeepsTheBlindIndexOfItsDigits() {
+        String cnpj = randomNumericCnpj();
+        var merchant = userService.create(new CreateUserRequest("Digits Store", cnpj,
+                "digits-" + UUID.randomUUID() + "@mail.com", PASSWORD, UserType.MERCHANT, true));
+
+        assertThat(merchant.document()).isEqualTo(cnpj);
+        assertThat(column("SELECT document_index FROM users WHERE id = ?", merchant.id()))
+                .isEqualTo(cipher.blindIndex(cnpj));
     }
 
     @Test

@@ -26,7 +26,8 @@ public final class PasswordPolicy {
         }
         String lower = password.toLowerCase(Locale.ROOT);
         String emailName = email.substring(0, Math.max(0, email.indexOf('@'))).toLowerCase(Locale.ROOT);
-        if ((emailName.length() >= 4 && lower.contains(emailName)) || lower.contains(document)) {
+        if ((emailName.length() >= 4 && lower.contains(emailName))
+                || lower.contains(document.toLowerCase(Locale.ROOT))) {
             throw new BusinessException("Password must not contain your email or document");
         }
     }

@@ -18,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -36,6 +37,7 @@ import br.com.paywallet.ledger.LedgerService;
 import br.com.paywallet.pix.PixGateway.ExternalAccount;
 import br.com.paywallet.pix.PixGateway.Settlement;
 import br.com.paywallet.pix.PixGateway.SubmitResult;
+import br.com.paywallet.user.Documents;
 import br.com.paywallet.user.UserDtos.UserResponse;
 import br.com.paywallet.user.UserType;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -63,6 +65,15 @@ class PixIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.value").value(org.hamcrest.Matchers.matchesPattern("[0-9a-f-]{36}")));
 
         mvc.perform(get("/pix/keys").with(as(user))).andExpect(jsonPath("$.length()").value(4));
+    }
+
+    @Test
+    void merchantRegistersItsAlphanumericCnpjKeyTypedWithMaskInLowercase() throws Exception {
+        var merchant = newUser(UserType.MERCHANT, "Key Store");
+
+        registerKey(merchant, "CNPJ", Documents.mask(merchant.document()).toLowerCase(Locale.ROOT))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.value").value(merchant.document()));
     }
 
     @Test
