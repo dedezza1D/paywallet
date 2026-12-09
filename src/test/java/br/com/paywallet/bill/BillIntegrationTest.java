@@ -3,6 +3,8 @@ package br.com.paywallet.bill;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -13,8 +15,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,10 +34,12 @@ import com.jayway.jsonpath.JsonPath;
 import br.com.paywallet.IntegrationTest;
 import br.com.paywallet.bill.BillGateway.BillQuote;
 import br.com.paywallet.bill.BillGateway.PaymentResult;
+import br.com.paywallet.bill.BillGateway.Settlement;
 import br.com.paywallet.exception.ExternalServiceException;
 import br.com.paywallet.ledger.LedgerService;
 import br.com.paywallet.user.UserDtos.UserResponse;
 import br.com.paywallet.user.UserType;
+import io.micrometer.core.instrument.MeterRegistry;
 
 class BillIntegrationTest extends IntegrationTest {
 
@@ -37,6 +47,8 @@ class BillIntegrationTest extends IntegrationTest {
     private static final LocalDate TODAY = LocalDate.now(ZoneOffset.UTC);
 
     @Autowired LedgerService ledger;
+    @Autowired MeterRegistry meters;
+    @Autowired BillSettlementWorker worker;
 
     @Test
     void lookupShowsBeneficiaryAmountDueAndDeadline() throws Exception {
@@ -179,6 +191,130 @@ class BillIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void aBillSettledBeforeItsAnswerWasLostIsConfirmedWhenTheResubmissionIsRefusedAsDuplicate() throws Exception {
+        var payer = newUserWithBalance("Lost Answer Bill", "100.00");
+        String line = payableLine(3_000);
+        Set<String> sent = lostAnswerThenDuplicate(line);
+        when(billGateway.settlementOf(paymentIn(sent))).thenReturn(Settlement.settled("AUTH-LOST"));
+
+        String id = payBill(payer, line);
+
+        awaitStatus(payer, id, "CONFIRMED");
+        mvc.perform(get("/bills/payments/{id}", id).with(as(payer)))
+                .andExpect(jsonPath("$.authenticationCode").value("AUTH-LOST"));
+        assertThat(balanceOf(payer)).isEqualByComparingTo("70.00");
+        assertThat(reversalsOf(id)).isZero();
+        assertThat(ledger.reconcile().consistent()).isTrue();
+    }
+
+    @Test
+    void aBillThePartnerRejectedIsReversedOnceWithThePartnerReason() throws Exception {
+        var payer = newUserWithBalance("Rejected After Timeout Bill", "100.00");
+        String line = payableLine(3_000);
+        Set<String> sent = lostAnswerThenDuplicate(line);
+        when(billGateway.settlementOf(paymentIn(sent))).thenReturn(Settlement.rejected("Beneficiary account closed"));
+
+        String id = payBill(payer, line);
+
+        awaitStatus(payer, id, "FAILED");
+        mvc.perform(get("/bills/payments/{id}", id).with(as(payer)))
+                .andExpect(jsonPath("$.failureReason").value("Beneficiary account closed"));
+        assertThat(balanceOf(payer)).isEqualByComparingTo("100.00");
+        assertThat(reversalsOf(id)).isEqualTo(1);
+        assertThat(ledger.reconcile().consistent()).isTrue();
+    }
+
+    @Test
+    void aStatusQueryThatFailsIsRetriedInsteadOfReversing() throws Exception {
+        var payer = newUserWithBalance("Status Outage Bill", "100.00");
+        String line = payableLine(3_000);
+        Set<String> sent = lostAnswerThenDuplicate(line);
+        when(billGateway.settlementOf(paymentIn(sent)))
+                .thenThrow(new ExternalServiceException("Partner unavailable", null))
+                .thenReturn(Settlement.settled("AUTH-LATER"));
+
+        String id = payBill(payer, line);
+
+        awaitStatus(payer, id, "CONFIRMED");
+        verify(billGateway, times(2)).settlementOf(id);
+        assertThat(balanceOf(payer)).isEqualByComparingTo("70.00");
+        assertThat(reversalsOf(id)).isZero();
+    }
+
+    @Test
+    void aDuplicateThePartnerDoesNotKnowYetIsRetriedInsteadOfReversed() throws Exception {
+        var payer = newUserWithBalance("Lagging Status Bill", "100.00");
+        String line = payableLine(3_000);
+        Set<String> sent = lostAnswerThenDuplicate(line);
+        when(billGateway.settlementOf(paymentIn(sent)))
+                .thenReturn(Settlement.notFound(), Settlement.settled("AUTH-LAG"));
+
+        String id = payBill(payer, line);
+
+        awaitStatus(payer, id, "CONFIRMED");
+        assertThat(balanceOf(payer)).isEqualByComparingTo("70.00");
+        assertThat(reversalsOf(id)).isZero();
+    }
+
+    @Test
+    void twoWorkersRunningAtOnceReverseARefusedPaymentOnlyOnce() throws Exception {
+        var payer = newUserWithBalance("Two Workers Bill", "100.00");
+        String line = payableLine(3_000);
+        Set<String> sent = ConcurrentHashMap.newKeySet();
+        var submitted = new CountDownLatch(1);
+        var answer = new CountDownLatch(1);
+        when(billGateway.pay(forBarcode(line))).thenAnswer(call -> {
+            sent.add(call.<BillGateway.BillOrder>getArgument(0).paymentId());
+            submitted.countDown();
+            answer.await(ASYNC.toSeconds(), TimeUnit.SECONDS);
+            return PaymentResult.duplicate("Payment id already received");
+        });
+        when(billGateway.settlementOf(paymentIn(sent))).thenReturn(Settlement.rejected("Beneficiary account closed"));
+
+        String id = payBill(payer, line);
+        var otherInstances = Executors.newFixedThreadPool(2);
+        try {
+            assertThat(submitted.await(ASYNC.toSeconds(), TimeUnit.SECONDS)).isTrue();
+            var runs = List.of(otherInstances.submit(worker::settle), otherInstances.submit(worker::settle));
+            for (var run : runs) {
+                run.get(ASYNC.toSeconds(), TimeUnit.SECONDS);
+            }
+        } finally {
+            answer.countDown();
+            otherInstances.shutdown();
+        }
+
+        awaitStatus(payer, id, "FAILED");
+        verify(billGateway, times(1)).pay(forBarcode(line));
+        assertThat(reversalsOf(id)).isEqualTo(1);
+        assertThat(balanceOf(payer)).isEqualByComparingTo("100.00");
+        assertThat(ledger.reconcile().consistent()).isTrue();
+    }
+
+    @Test
+    void aPaymentUnresolvedPastTheLimitStaysPendingAndIsReported() throws Exception {
+        var payer = newUserWithBalance("Stuck Bill", "100.00");
+        String line = payableLine(3_000);
+        Set<String> sent = alwaysDuplicate(line);
+        when(billGateway.settlementOf(paymentIn(sent))).thenReturn(Settlement.processing());
+
+        String id = payBill(payer, line);
+        jdbc.update("""
+                UPDATE bill_payments SET created_at = now() - interval '1 hour', updated_at = now() - interval '1 hour'
+                 WHERE id = ?::uuid""", id);
+        await().atMost(ASYNC).until(() -> jdbc.queryForObject(
+                "SELECT updated_at > now() - interval '1 minute' FROM bill_payments WHERE id = ?::uuid",
+                Boolean.class, id));
+
+        await().atMost(ASYNC).untilAsserted(() -> assertThat(meters.get("paywallet.bill.unresolved")
+                .gauge().value()).isGreaterThanOrEqualTo(1));
+        mvc.perform(get("/bills/payments/{id}", id).with(as(payer)))
+                .andExpect(jsonPath("$.status").value("PENDING"));
+        assertThat(balanceOf(payer)).isEqualByComparingTo("70.00");
+        assertThat(reversalsOf(id)).isZero();
+    }
+
+    @Test
     void paysUtilityBills() throws Exception {
         var payer = newUserWithBalance("Utility Payer", "100.00");
         String barcode = BoletoCodeTest.utilityBarcode('3', '8', 8_765, uniqueDigits(29));
@@ -220,6 +356,47 @@ class BillIntegrationTest extends IntegrationTest {
     private static BillGateway.BillOrder forBarcode(String line) {
         String barcode = BoletoCode.parse(line, TODAY).barcode();
         return argThat(order -> order != null && barcode.equals(order.barcode()));
+    }
+
+    private String payableLine(long amountCents) {
+        String line = bankLine(amountCents, TODAY.plusDays(5));
+        stubQuote(line, fixedQuote(amountCents, amountCents, TODAY.plusDays(5), TODAY.plusDays(35)));
+        return line;
+    }
+
+    /** The partner takes the first submission but its answer is lost; every resubmission is a duplicate. */
+    private Set<String> lostAnswerThenDuplicate(String line) {
+        Set<String> sent = ConcurrentHashMap.newKeySet();
+        when(billGateway.pay(forBarcode(line))).thenAnswer(call -> {
+            if (sent.add(call.<BillGateway.BillOrder>getArgument(0).paymentId())) {
+                throw new ExternalServiceException("Read timed out", null);
+            }
+            return PaymentResult.duplicate("Payment id already received");
+        });
+        return sent;
+    }
+
+    private Set<String> alwaysDuplicate(String line) {
+        Set<String> sent = ConcurrentHashMap.newKeySet();
+        when(billGateway.pay(forBarcode(line))).thenAnswer(call -> {
+            sent.add(call.<BillGateway.BillOrder>getArgument(0).paymentId());
+            return PaymentResult.duplicate("Payment id already received");
+        });
+        return sent;
+    }
+
+    private static String paymentIn(Set<String> sent) {
+        return argThat(id -> id != null && sent.contains(id));
+    }
+
+    private String payBill(UserResponse payer, String line) throws Exception {
+        return JsonPath.read(pay(payer, newKey(), line, null).andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString(), "$.id");
+    }
+
+    private int reversalsOf(String id) {
+        return jdbc.queryForObject("SELECT count(*) FROM ledger_transactions WHERE idempotency_key = ?",
+                Integer.class, "bill-reversal:" + id);
     }
 
     private static BillQuote fixedQuote(long nominal, long due, LocalDate dueDate, LocalDate deadline) {

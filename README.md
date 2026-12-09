@@ -250,8 +250,12 @@ refused, to exercise reversals).
   `202 PENDING`, with the same idempotency, daily limit and authorizer as other outgoing payments. Open-amount bills
   take a `value` within the registry range; otherwise the amount due is paid.
 - A worker submits pending payments to the partner with `SKIP LOCKED`. Accepted payments are `CONFIRMED` with the
-  bank authentication code for the receipt; rejected ones are reversed (`BILL_PAYMENT_REVERSAL`), marked `FAILED`
-  and release the daily limit. When the partner is unreachable, the payment stays pending and is retried.
+  bank authentication code for the receipt. A refusal is first checked with the partner (`BillGateway.settlementOf`),
+  because resubmitting after a lost answer is refused as a duplicate even when the bill was settled: a settled
+  payment is confirmed, and only one the partner rejected or never received is reversed (`BILL_PAYMENT_REVERSAL`),
+  marked `FAILED` and releases the daily limit. When the partner is unreachable or the outcome is still unclear, the
+  payment stays pending and is retried; one still pending after `app.bill.unresolved-after` logs an error and is
+  counted by `paywallet_bill_unresolved` for a manual check.
 - A partial unique index allows only one pending or confirmed payment per barcode, so a bill is never paid twice
   on this platform; a failed attempt does not block paying it again.
 

@@ -2,8 +2,10 @@ package br.com.paywallet.bill;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,6 +24,7 @@ class SimulatedBillGateway implements BillGateway {
     private static final Logger log = LoggerFactory.getLogger(SimulatedBillGateway.class);
 
     private final Clock clock;
+    private final Map<String, Settlement> settlements = new ConcurrentHashMap<>();
 
     SimulatedBillGateway(Clock clock) {
         this.clock = clock;
@@ -45,9 +48,17 @@ class SimulatedBillGateway implements BillGateway {
 
     @Override
     public PaymentResult pay(BillOrder order) {
-        if (order.amountCents() % 100 == 99) {
-            return PaymentResult.rejected("Bill already paid at another institution");
-        }
-        return PaymentResult.ok(UUID.randomUUID().toString().replace("-", "").toUpperCase());
+        PaymentResult result = order.amountCents() % 100 == 99
+                ? PaymentResult.rejected("Bill already paid at another institution")
+                : PaymentResult.ok(UUID.randomUUID().toString().replace("-", "").toUpperCase());
+        var previous = settlements.putIfAbsent(order.paymentId(), result.accepted()
+                ? Settlement.settled(result.authenticationCode())
+                : Settlement.rejected(result.rejectionReason()));
+        return previous == null ? result : PaymentResult.duplicate("Duplicate payment id " + order.paymentId());
+    }
+
+    @Override
+    public Settlement settlementOf(String paymentId) {
+        return settlements.getOrDefault(paymentId, Settlement.notFound());
     }
 }
