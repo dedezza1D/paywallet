@@ -1,5 +1,5 @@
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from 'react-router'
-import { useAuth } from './auth/AuthContext'
+import { useAuth } from '@paywallet/core'
 import { FeedbackProvider } from './components/feedback'
 import { Spinner } from './components/ui'
 import AppLayout from './layout/AppLayout'

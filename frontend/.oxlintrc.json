@@ -17,7 +17,6 @@
   "overrides": [
     {
       "files": [
-        "src/auth/AuthContext.tsx",
         "src/components/feedback.tsx"
       ],
       "rules": {

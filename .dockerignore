@@ -7,3 +7,5 @@ target/
 README.md
 observability/
 caddy/
+**/node_modules
+**/dist

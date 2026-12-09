@@ -1,33 +1,20 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AuthProvider, session } from '@paywallet/core'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { AuthProvider } from '../auth/AuthContext'
+import { testTokens } from '../test/session'
 import { LoginPage } from './auth'
 
-const { startDemo } = vi.hoisted(() => ({ startDemo: vi.fn() }))
-
-vi.mock('../api/session', () => ({
-  accessToken: async () => null,
-  refreshToken: () => null,
-  refresh: async () => false,
-  end: () => {},
-  onEnd: () => () => {},
-  claims: () => ({ userId: 1, type: 'COMMON', roles: [], expiresAt: Date.now() + 3_600_000 }),
-  deviceId: () => 'test-device',
-  startDemo,
-}))
-
 const demoSession = {
-  tokens: { accessToken: 'a', tokenType: 'Bearer', expiresIn: 900, refreshToken: 'r', refreshExpiresIn: 2_592_000 },
+  tokens: testTokens(),
   credentials: { email: 'visitor-0a1b2c3d@demo.invalid', password: 'generated-password', pin: '482915' },
 }
 
 let demoEnabled: boolean
 
 beforeEach(() => {
-  startDemo.mockClear()
   demoEnabled = true
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/auth/demo')) {
@@ -62,7 +49,7 @@ it('opens a demo account in one click', async () => {
   await user.click(await screen.findByRole('button', { name: 'Try the demo, no sign-up' }))
 
   expect(await screen.findByText('Home page')).toBeInTheDocument()
-  expect(startDemo).toHaveBeenCalledWith(demoSession)
+  expect(session.demoCredentials()).toEqual(demoSession.credentials)
 })
 
 it('shows no demo button outside the demo', async () => {

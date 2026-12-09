@@ -1,14 +1,13 @@
 import { ShieldCheck, Sparkles, Zap } from 'lucide-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
-import { ApiError, errorMessage, request } from '../api/client'
-import { useDemoInfo } from '../api/queries'
-import type { MfaChallenge } from '../api/types'
-import { useAuth } from '../auth/AuthContext'
+import {
+  ApiError, errorMessage, formatCpf, isEmail, isValidCpf, money, onlyDigits, passwordProblem, request, useAuth,
+  useDemoInfo,
+} from '@paywallet/core'
+import type { MfaChallenge } from '@paywallet/core'
 import { Alert, Button, Input } from '../components/ui'
 import { Logo } from '../layout/AppLayout'
-import { money } from '../lib/format'
-import { formatCpf, isEmail, isValidCpf, onlyDigits, passwordProblem } from '../lib/validation'
 
 function AuthShell({ title, subtitle, children }: { title: string; subtitle?: ReactNode; children: ReactNode }) {
   return (

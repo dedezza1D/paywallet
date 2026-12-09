@@ -1,19 +1,12 @@
+import { session } from '@paywallet/core'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { FeedbackProvider } from '../components/feedback'
+import { testTokens } from '../test/session'
 import SendPage from './SendPage'
-
-vi.mock('../api/session', () => ({
-  accessToken: async () => 'test-token',
-  refreshToken: () => null,
-  refresh: async () => false,
-  end: () => {},
-  claims: () => ({ userId: 1, type: 'COMMON', roles: [], expiresAt: Date.now() + 3_600_000 }),
-  deviceId: () => 'test-device',
-}))
 
 beforeAll(() => {
   // jsdom does not open <dialog> elements on its own.
@@ -27,6 +20,7 @@ let demoInfo: unknown
 
 beforeEach(() => {
   window.sessionStorage.clear()
+  session.start(testTokens())
   keys = []
   failNext = false
   demoInfo = undefined

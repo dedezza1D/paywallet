@@ -54,9 +54,9 @@ jobs:
         arch: [amd64, arm64]
         include:
           - image: paywallet
-            context: .
+            dockerfile: Dockerfile
           - image: paywallet-web
-            context: frontend
+            dockerfile: frontend/Dockerfile
           - arch: amd64
             runner: ubuntu-latest
           - arch: arm64
@@ -69,7 +69,8 @@ jobs:
       - name: Build
         uses: docker/build-push-action@v7
         with:
-          context: ${{ matrix.context }}
+          context: .
+          file: ${{ matrix.dockerfile }}
           load: true
           tags: ${{ matrix.image }}:ci
           cache-from: type=gha,scope=${{ matrix.image }}-${{ matrix.arch }}

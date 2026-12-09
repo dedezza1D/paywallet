@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react'
 import { newIdempotencyKey } from './client'
+import { pendingKeys } from './session'
 
 const PREFIX = 'pw.idempotency.'
 // Retries of an uncertain payment happen within minutes; an older pending key is more likely stale.
@@ -35,23 +36,23 @@ export function useIdempotencyKey(scope: string) {
 
 function read(slot: string): Entry | null {
   try {
-    const raw = window.sessionStorage.getItem(slot)
+    const raw = pendingKeys()?.getItem(slot)
     return raw ? (JSON.parse(raw) as Entry) : null
   } catch {
     return null
   }
 }
 
-// Without storage the key still lives in memory for as long as the page is open.
+// Without storage the key still lives in memory for as long as the screen is open.
 function write(slot: string, entry: Entry) {
   try {
-    window.sessionStorage.setItem(slot, JSON.stringify(entry))
+    pendingKeys()?.setItem(slot, JSON.stringify(entry))
   } catch {}
 }
 
 function remove(slot: string) {
   try {
-    window.sessionStorage.removeItem(slot)
+    pendingKeys()?.removeItem(slot)
   } catch {}
 }
 
