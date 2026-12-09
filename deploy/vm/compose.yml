@@ -90,6 +90,19 @@ services:
               "--body", '{"status":"success","data":{"authorization":true}}']
     mem_limit: 64m
 
+  # S3-compatible store for KYC documents on the VM's own disk, so nothing outside the VM can bill for storage.
+  files:
+    image: versity/versitygw:v1.11.0
+    restart: unless-stopped
+    environment:
+      ROOT_ACCESS_KEY: ${FILES_ACCESS_KEY:?}
+      ROOT_SECRET_KEY: ${FILES_SECRET_KEY:?}
+      VGW_BACKEND: posix
+      VGW_BACKEND_ARG: /data
+    volumes:
+      - filesdata:/data
+    mem_limit: 64m
+
   app:
     image: ghcr.io/dedezza1d/paywallet:${TAG:?}
     restart: unless-stopped
@@ -106,6 +119,8 @@ services:
         condition: service_started
       partners:
         condition: service_started
+      files:
+        condition: service_started
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/paywallet
       DB_PASSWORD: ${DB_PASSWORD}
@@ -118,15 +133,14 @@ services:
       KMS_CREATE_MASTER_KEY: "false"
       # The key id, not an alias: the emulator documents aliases only for seeding.
       KMS_MASTER_KEY_ALIAS: ${KMS_KEY_ID:?}
-      S3_ENDPOINT: ${S3_ENDPOINT:?}
-      S3_REGION: auto
-      S3_BUCKET: ${S3_BUCKET:?}
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:?}
-      S3_CREATE_BUCKET: "false"
-      # R2 rejects the CRC32 checksums the AWS SDK adds to every upload by default.
-      AWS_REQUEST_CHECKSUM_CALCULATION: WHEN_REQUIRED
-      AWS_RESPONSE_CHECKSUM_VALIDATION: WHEN_REQUIRED
+      S3_ENDPOINT: http://files:7070
+      # Presigned download links go through Caddy, which forwards /paywallet-files/* to the file store.
+      S3_PUBLIC_ENDPOINT: https://${SITE_ADDRESS}
+      S3_REGION: us-east-1
+      S3_BUCKET: paywallet-files
+      S3_ACCESS_KEY: ${FILES_ACCESS_KEY:?}
+      S3_SECRET_KEY: ${FILES_SECRET_KEY:?}
+      S3_CREATE_BUCKET: "true"
       JWT_ISSUER: https://${SITE_ADDRESS:?}
       JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?}
       AUTH_CODE_PEPPER: ${AUTH_CODE_PEPPER:?}
@@ -161,6 +175,7 @@ services:
       CADDY_GLOBAL_OPTIONS: ""
       API_UPSTREAM: app:8080
     volumes:
+      - ./files.caddy:/etc/caddy/site.d/files.caddy:ro
       - caddydata:/data
       - caddyconfig:/config
     ports:
@@ -222,6 +237,7 @@ volumes:
   mongodata:
   kafkadata:
   kmsdata:
+  filesdata:
   caddydata:
   caddyconfig:
   promdata:
