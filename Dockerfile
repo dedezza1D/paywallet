@@ -5,7 +5,7 @@ RUN mvn -B -q dependency:go-offline
 COPY src ./src
 RUN mvn -B -q package -DskipTests
 
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 # Numeric user, so Kubernetes can enforce runAsNonRoot.
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
