@@ -14,6 +14,13 @@ updates:
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]
+  - package-ecosystem: npm
+    directory: /mcp
+    schedule:
+      interval: weekly
+    groups:
+      mcp-minor-and-patch:
+        update-types: [minor, patch]
   - package-ecosystem: github-actions
     directory: /
     schedule:
