@@ -533,6 +533,20 @@ npm run dev        # http://localhost:5173
 npm test           # unit tests (Vitest)
 ```
 
+## AI agent (MCP server)
+
+`mcp/` is an [MCP](https://modelcontextprotocol.io) server in TypeScript that exposes the API as tools for an AI
+agent: balance, statement, contacts, Pix key lookup, Pix payments and transfers. It only calls the public API.
+
+- Paying is two steps: the agent proposes a payment intent, and `confirm_payment` executes it after the user approves
+  it in the client (MCP elicitation). Password, PIN and tokens stay inside the server and never reach the model.
+- Each intent keeps one `Idempotency-Key`, so an agent that retries after a timeout, or proposes the same payment
+  again, gets the original result back instead of paying twice.
+- Per-payment and per-session caps for the agent, on top of the API's daily limit and risk analysis.
+
+Setup, tools and a walkthrough with the MCP Inspector and Claude Code against the live demo are in
+[`mcp/README.md`](mcp/README.md).
+
 ## Kubernetes
 
 The Helm chart in `deploy/helm/paywallet` runs the application as a stateless Deployment:
