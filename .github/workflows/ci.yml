@@ -39,10 +39,10 @@ jobs:
           path: target/surefire-reports/
           retention-days: 7
 
-  web:
-    name: Web app
+  apps:
+    name: Web and mobile apps
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 
@@ -58,6 +58,9 @@ jobs:
       - run: npm run typecheck --workspace frontend
       - run: npm test --workspace frontend
       - run: npm run build --workspace frontend
+      - run: npm run typecheck --workspace mobile
+      - run: npm run doctor --workspace mobile
+      - run: npm run bundle --workspace mobile
 
   mcp:
     name: MCP server

@@ -4,6 +4,7 @@
   "description": "Web and mobile apps; the API is the Maven project at the root",
   "workspaces": [
     "packages/core",
-    "frontend"
+    "frontend",
+    "mobile"
   ]
 }
