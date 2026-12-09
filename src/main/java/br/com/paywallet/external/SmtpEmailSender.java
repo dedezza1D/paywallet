@@ -9,15 +9,20 @@ import org.springframework.stereotype.Component;
 class SmtpEmailSender implements EmailSender {
 
     private final JavaMailSender mail;
+    private final MailQuota quota;
     private final String from;
 
-    SmtpEmailSender(JavaMailSender mail, @Value("${app.mail.from}") String from) {
+    SmtpEmailSender(JavaMailSender mail, MailQuota quota, @Value("${app.mail.from}") String from) {
         this.mail = mail;
+        this.quota = quota;
         this.from = from;
     }
 
     @Override
     public void send(String to, String subject, String text) {
+        if (!quota.tryAcquire()) {
+            throw new DailyMailLimitException();
+        }
         var message = new SimpleMailMessage();
         message.setFrom(from);
         message.setTo(to);

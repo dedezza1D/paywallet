@@ -73,3 +73,11 @@ it('shows no demo button outside the demo', async () => {
   await new Promise((resolve) => setTimeout(resolve, 0))
   expect(screen.queryByRole('button', { name: 'Try the demo, no sign-up' })).not.toBeInTheDocument()
 })
+
+it('offers the demo before the email sign-in', async () => {
+  renderLogin()
+
+  const demo = await screen.findByRole('button', { name: 'Try the demo, no sign-up' })
+  const signIn = screen.getByRole('button', { name: 'Sign in' })
+  expect(demo.compareDocumentPosition(signIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})

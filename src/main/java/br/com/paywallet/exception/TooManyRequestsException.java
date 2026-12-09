@@ -11,6 +11,11 @@ public class TooManyRequestsException extends RuntimeException {
         this.retryAfter = retryAfter;
     }
 
+    /** For a limit that resets at a set time of day, which the message already names. */
+    public TooManyRequestsException(String message) {
+        this(message, null);
+    }
+
     public Duration getRetryAfter() {
         return retryAfter;
     }

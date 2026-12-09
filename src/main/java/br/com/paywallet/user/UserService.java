@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import br.com.paywallet.crypto.FieldCipher;
 import br.com.paywallet.exception.BusinessException;
 import br.com.paywallet.exception.NotFoundException;
+import br.com.paywallet.external.MailQuota;
 import br.com.paywallet.ledger.LedgerService;
 import br.com.paywallet.user.UserDtos.CreateUserRequest;
 import br.com.paywallet.user.UserDtos.UserResponse;
@@ -24,17 +25,19 @@ public class UserService {
     private final LedgerService ledger;
     private final ApplicationEventPublisher events;
     private final FieldCipher cipher;
+    private final MailQuota mailQuota;
     private final String termsVersion;
     private final Clock clock;
 
     public UserService(UserRepository repository, PasswordEncoder passwordEncoder, LedgerService ledger,
-                       ApplicationEventPublisher events, FieldCipher cipher,
+                       ApplicationEventPublisher events, FieldCipher cipher, MailQuota mailQuota,
                        @Value("${app.legal.terms-version}") String termsVersion, Clock clock) {
         this.repository = repository;
         this.passwordEncoder = passwordEncoder;
         this.ledger = ledger;
         this.events = events;
         this.cipher = cipher;
+        this.mailQuota = mailQuota;
         this.termsVersion = termsVersion;
         this.clock = clock;
     }
@@ -59,6 +62,7 @@ public class UserService {
     @Transactional
     public void register(CreateUserRequest req) {
         var email = validate(req);
+        mailQuota.checkAvailable();
         String documentIndex = cipher.blindIndex(req.document());
         // Hashed on both paths, so the response time does not give the answer away.
         String passwordHash = passwordEncoder.encode(req.password());

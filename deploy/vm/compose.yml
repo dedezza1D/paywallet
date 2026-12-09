@@ -156,9 +156,15 @@ services:
       ALLOW_SELF_DEPOSIT: "true"
       # One-click visitor accounts; reset.sh wipes them every night.
       DEMO_ENABLED: "true"
-      SMTP_HOST: mailpit
-      SMTP_PORT: "1025"
-      MAIL_FROM: PayWallet demo <no-reply@${SITE_ADDRESS}>
+      # A Gmail account kept for the demo; Gmail rewrites any other sender to the account's own address.
+      SMTP_HOST: smtp.gmail.com
+      SMTP_PORT: "587"
+      SMTP_AUTH: "true"
+      SMTP_STARTTLS: "true"
+      SMTP_USERNAME: ${SMTP_USERNAME:?}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:?}
+      MAIL_FROM: PayWallet demo <${SMTP_USERNAME:?}>
+      MAIL_DAILY_LIMIT: ${MAIL_DAILY_LIMIT:-100}
       OTLP_TRACING_EXPORT_ENABLED: ${TRACING_ENABLED:-false}
       OTLP_TRACING_ENDPOINT: http://tempo:4318/v1/traces
       TRACING_SAMPLING_PROBABILITY: "0.2"
@@ -182,16 +188,6 @@ services:
       - "80:80"
       - "443:443"
     mem_limit: 128m
-
-  # Mail never leaves the VM; the inbox is reached through an SSH tunnel to the loopback port.
-  mailpit:
-    image: axllent/mailpit:v1.27
-    restart: unless-stopped
-    environment:
-      MP_MAX_MESSAGES: "2000"
-    ports:
-      - "127.0.0.1:8025:8025"
-    mem_limit: 64m
 
   tempo:
     image: grafana/tempo:2.8.0

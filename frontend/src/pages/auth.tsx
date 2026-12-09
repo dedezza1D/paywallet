@@ -47,6 +47,7 @@ export function LoginPage() {
   const [code, setCode] = useState('')
   const [error, setError] = useState<ReactNode>()
   const [busy, setBusy] = useState(false)
+  const demo = useDemoInfo()
   const state = location.state as { from?: string; verified?: boolean; passwordReset?: boolean; accountClosed?: boolean } | null
   const destination = state?.from ?? '/'
   const notice = state?.verified
@@ -114,6 +115,7 @@ export function LoginPage() {
 
   return (
     <AuthShell title="Welcome back" subtitle={<>New here? <Link to="/signup" className="font-semibold text-brand-700">Create an account</Link></>}>
+      <DemoEntry onSignedIn={() => navigate('/', { replace: true })} />
       <form onSubmit={submit} className="space-y-4">
         {notice && !error && <Alert tone="success">{notice}</Alert>}
         <Input label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -122,9 +124,10 @@ export function LoginPage() {
           <Link to="/forgot-password" className="text-sm font-medium text-brand-700">Forgot your password?</Link>
         </div>
         {error && <Alert>{error}</Alert>}
-        <Button type="submit" className="w-full" size="lg" loading={busy}>Sign in</Button>
+        <Button type="submit" variant={demo.data ? 'secondary' : 'primary'} className="w-full" size="lg" loading={busy}>
+          Sign in
+        </Button>
       </form>
-      <DemoEntry onSignedIn={() => navigate('/', { replace: true })} />
     </AuthShell>
   )
 }
@@ -150,10 +153,11 @@ function DemoEntry({ onSignedIn }: { onSignedIn: () => void }) {
   }
 
   return (
-    <div className="mt-6 space-y-3 border-t border-line pt-6">
-      <Button variant="secondary" className="w-full" size="lg" loading={busy} onClick={start}>Try the demo, no sign-up</Button>
+    <div className="mb-6 space-y-3 border-b border-line pb-6">
+      <Button className="w-full" size="lg" loading={busy} onClick={start}>Try the demo, no sign-up</Button>
       <p className="text-center text-xs text-muted">
         Opens a throwaway account with {money(demo.data.initialBalance)} of fake money. Everything is wiped every night.
+        To go through sign-up and the emailed code instead, use your own email below.
       </p>
       {error && <Alert>{error}</Alert>}
     </div>
@@ -162,6 +166,7 @@ function DemoEntry({ onSignedIn }: { onSignedIn: () => void }) {
 
 export function SignupPage() {
   const navigate = useNavigate()
+  const demo = useDemoInfo()
   const [form, setForm] = useState({ fullName: '', document: '', email: '', password: '', confirm: '' })
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -200,7 +205,8 @@ export function SignupPage() {
       })
       navigate(`/verify-email?email=${encodeURIComponent(form.email.trim())}&new=1`)
     } catch (e) {
-      setError(errorMessage(e))
+      const outOfEmails = e instanceof ApiError && e.status === 429 && demo.data
+      setError(outOfEmails ? `${errorMessage(e)} The demo account above needs no email.` : errorMessage(e))
     } finally {
       setBusy(false)
     }
@@ -208,6 +214,7 @@ export function SignupPage() {
 
   return (
     <AuthShell title="Create your account" subtitle={<>Already have one? <Link to="/login" className="font-semibold text-brand-700">Sign in</Link></>}>
+      <DemoEntry onSignedIn={() => navigate('/', { replace: true })} />
       <form onSubmit={submit} className="space-y-4" noValidate>
         <Input label="Full name" autoComplete="name" value={form.fullName} onChange={set('fullName')} error={shown('fullName')} />
         <Input
